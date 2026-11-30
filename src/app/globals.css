@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+/* Tema Kita POS: hijau dan putih, sidebar hijau tua. Merah, kuning, dan biru
+   dipakai hanya untuk status agar tetap beda dari hijau merek. */
+@theme {
+  --color-background: #f4f7f5;
+  --color-surface: #ffffff;
+  --color-foreground: #13231a;
+  --color-card: #ffffff;
+  --color-card-foreground: #13231a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #13231a;
+  --color-secondary: #eef3f0;
+  --color-secondary-foreground: #13231a;
+  --color-muted: #eef3f0;
+  --color-muted-foreground: #4d5f55;
+  --color-accent: #e8f6ed;
+  --color-accent-foreground: #14532d;
+  --color-input: #c3d2c9;
+  --color-border: #e0e9e4;
+  --color-ring: #15803d;
+  --color-primary: #15803d;
+  --color-primary-hover: #166534;
+  --color-primary-foreground: #ffffff;
+  --color-pay: #15803d;
+  --color-destructive: #b91c1c;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fef2f2;
+  --color-warning: #92400e;
+  --color-warning-soft: #fffbeb;
+  --color-info: #1d4ed8;
+  --color-info-soft: #eff6ff;
+  --color-sidebar: #0f3d27;
+  --color-sidebar-foreground: #d6ebdd;
+  --color-sidebar-hover: #1a5236;
+  --color-sidebar-active: #22c55e;
+  --color-sidebar-active-foreground: #06210f;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --shadow-card: 0 1px 2px rgb(16 60 35 / 0.06), 0 1px 8px rgb(16 60 35 / 0.04);
+}
+
+@layer base {
+  /* Tailwind 4 memakai currentColor untuk garis bila tidak ditentukan. */
+  *,
+  ::after,
+  ::before {
+    border-color: var(--color-border);
+  }
+  html,
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-primary);
+  }
+}
+
+/* Hanya digeser, tidak memudar: teks berkontras penuh sejak tampil. */
+@keyframes rise {
+  from {
+    transform: translateY(10px);
+  }
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-rise {
+    animation: rise 160ms ease-out;
+  }
+  .anim-slide {
+    animation: slide-in 180ms ease-out;
+  }
+}
+
+/* Struk: hanya #receipt yang tercetak. */
+@media print {
+  /* Transisi menunda visibility sehingga tombol bisa ikut tercetak. */
+  *,
+  ::after,
+  ::before {
+    transition: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #receipt,
+  #receipt * {
+    visibility: visible;
+  }
+  #receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  /* Bukti retur: yang tercetak hanya bukti yang dipilih. */
+  body.print-slip #receipt,
+  body.print-slip #receipt * {
+    visibility: hidden;
+  }
+  body.print-slip #return-slip,
+  body.print-slip #return-slip * {
+    visibility: visible;
+  }
+  body.print-slip #return-slip {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+}

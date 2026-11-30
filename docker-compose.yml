@@ -1,0 +1,13 @@
+name: pos-web
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      # Backend berjalan dari Compose be-pos dan terbuka di host.
+      API_URL: ${API_URL:-http://host.docker.internal:8090}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"

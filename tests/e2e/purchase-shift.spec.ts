@@ -1,0 +1,75 @@
+import { expect, test } from '@playwright/test'
+import { login } from './helpers'
+
+// Berjalan setelah catalog.spec.ts yang membuat produknya.
+test.describe.configure({ mode: 'serial' })
+
+test('supplier, pembelian lunas, dan pembayaran tidak pas ditolak', async ({ page }) => {
+  await login(page, 'admin')
+  await page.goto('/pembelian')
+  await page.getByRole('tab', { name: 'Supplier' }).click()
+  await page.getByRole('button', { name: 'Tambah supplier' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Nama').fill('PT Sumber')
+  await dialog.getByRole('button', { name: 'Simpan' }).click()
+  await expect(dialog).toBeHidden()
+
+  await page.getByRole('tab', { name: 'Pembelian baru' }).click()
+  await page.getByRole('combobox', { name: 'Supplier', exact: true }).selectOption({ label: 'PT Sumber' })
+  await page.getByLabel('Cari barang yang dibeli').fill('Mi Instan')
+  await page.getByRole('button', { name: 'Mi Instan A — Dus' }).click()
+  const item = page.getByRole('group', { name: 'Barang 1' })
+  await item.getByLabel('Jumlah').fill('2')
+  await item.getByLabel('Total harga beli (Rp)').fill('240.000')
+  const payment = page.getByRole('group', { name: 'Pembayaran 1' })
+  await payment.getByLabel('Nominal (Rp)').fill('200.000')
+  await payment.getByLabel('Nomor referensi').fill('TRF-1')
+  await expect(page.getByText('Sisa belum dibayar Rp40.000')).toBeVisible()
+  await page.getByRole('button', { name: 'Posting pembelian' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Pembayaran harus sama' })).toBeVisible()
+  await payment.getByLabel('Nominal (Rp)').fill('240.000')
+  await page.getByRole('button', { name: 'Posting pembelian' }).click()
+  await expect(page.getByRole('heading', { name: 'Pembelian PU-000001' })).toBeVisible()
+
+  await page.goto('/persediaan')
+  await page.getByLabel('Cari stok').fill('Mi Instan')
+  await expect(page.getByRole('row').filter({ hasText: 'Mi Instan A' })).toContainText('80 pcs')
+})
+
+test('kasir membuka dan menutup shift tanpa melihat kas seharusnya', async ({ page }) => {
+  await login(page, 'kasir')
+  await page.goto('/shift')
+  await page.getByLabel('Modal awal tunai (Rp)').fill('200.000')
+  await page.getByRole('button', { name: 'Buka shift' }).click()
+  const mine = page.getByRole('region', { name: 'Shift saya' })
+  await expect(mine).toContainText('Rp200.000')
+  await expect(page.getByText(/seharusnya/i)).toHaveCount(0)
+
+  await mine.getByRole('button', { name: 'Tutup shift' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Uang di laci hasil hitungan (Rp)').fill('199.000')
+  await dialog.getByRole('button', { name: 'Tutup sekarang' }).click()
+  await dialog.getByLabel('Penyebab uang tidak pas').fill('salah kembalian')
+  await dialog.getByRole('button', { name: 'Tutup sekarang' }).click()
+  await expect(page.getByRole('region', { name: 'Hasil tutup shift' })).toContainText('-Rp1.000')
+  await expect(page.getByLabel('Modal awal tunai (Rp)')).toBeVisible()
+})
+
+test('pemilik menutup darurat shift kasir', async ({ browser }) => {
+  const cashier = await (await browser.newContext()).newPage()
+  await login(cashier, 'kasir')
+  await cashier.goto('/shift')
+  await cashier.getByLabel('Modal awal tunai (Rp)').fill('50.000')
+  await cashier.getByRole('button', { name: 'Buka shift' }).click()
+  await expect(cashier.getByRole('region', { name: 'Shift saya' })).toBeVisible()
+
+  const owner = await (await browser.newContext()).newPage()
+  await login(owner, 'pemilik')
+  await owner.goto('/shift')
+  await owner.getByRole('button', { name: 'Tutup darurat' }).click()
+  const dialog = owner.getByRole('dialog')
+  await dialog.getByLabel('Uang di laci hasil hitungan (Rp)').fill('50000')
+  await dialog.getByLabel('Alasan menutup shift orang lain').fill('kasir pulang')
+  await dialog.getByRole('button', { name: 'Tutup sekarang' }).click()
+  await expect(owner.getByRole('region', { name: 'Hasil tutup shift' })).toContainText('Rp0')
+})
