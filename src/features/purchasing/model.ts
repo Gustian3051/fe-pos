@@ -21,13 +21,15 @@ export function toPurchaseRequest(form: PurchaseForm, versions: Record<string, s
     return { product_unit_id: l.unitId, quantity, acquisition_cost_rp: cost, expected_inventory_version: versions[l.productId] }
   })
   if (paymentsRemaining(purchaseTotal(form.lines), form.payments) !== '0') throw new Error('Pembayaran harus sama dengan total pembelian.')
-  const drawer = form.payments.some((p) => p.method === 'CASH' && p.source === 'REGISTER')
+  // Baris pembayaran kosong diabaikan; server menolak nominal 0.
+  const payments = form.payments.filter((p) => p.amount.trim() !== '')
+  const drawer = payments.some((p) => p.method === 'CASH' && p.source === 'REGISTER')
   if (drawer && !shiftId) throw new Error('Tunai dari laci butuh shift yang terbuka.')
   return {
     supplier_id: form.supplierId,
     supplier_invoice: form.invoice.trim(),
     items,
-    payments: form.payments.map((p) => ({
+    payments: payments.map((p) => ({
       method: p.method,
       amount_rp: amount(p.amount),
       ...(p.method === 'CASH' ? { cash_source: p.source || 'EXTERNAL' } : { external_reference: p.reference.trim() }),

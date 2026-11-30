@@ -2,11 +2,15 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, type ReactNode } from 'react'
-import { api, ApiError, onUnauthenticated, setCsrf } from '@/lib/api/client'
+import { api, ApiError, onStale, onUnauthenticated, setCsrf } from '@/lib/api/client'
+import { setPendingBusiness } from '@/lib/pending'
 import type { Session } from '@/lib/api/types'
 import { can } from './access'
 
 const KEY = ['session']
+
+/** Karyawan: kode toko dan username. Pemilik utama: email. */
+export type Credentials = ({ code: string; username: string } | { email: string }) & { password: string }
 
 async function fetchSession(): Promise<Session | null> {
   try {
@@ -36,8 +40,8 @@ export function useSessionQuery() {
   }, [end])
 
   const login = useCallback(
-    async (username: string, password: string) => {
-      const { data } = await api<Session>('POST', '/auth/login', { body: { username, password } })
+    async (credentials: Credentials) => {
+      const { data } = await api<Session>('POST', '/auth/login', { body: credentials })
       setCsrf(data.csrf_token)
       client.setQueryData(KEY, data)
       return data
@@ -62,6 +66,13 @@ const SessionContext = createContext<SessionValue | null>(null)
 
 export function SessionProvider({ session, logout, children }: { session: Session; logout: () => Promise<void>; children: ReactNode }) {
   const value: SessionValue = { ...session, logout, can: (...anyOf) => can(session.permissions, ...anyOf) }
+  useEffect(() => setPendingBusiness(session.business.code), [session.business.code])
+  const client = useQueryClient()
+  useEffect(() => {
+    // Pratinjau dikecualikan: memuat ulangnya memicu penolakan yang sama terus.
+    // Isiannya berubah sendiri setelah data induk termuat.
+    onStale(() => void client.invalidateQueries({ predicate: (q) => !String(q.queryKey[0]).includes('preview') }, { cancelRefetch: false }))
+  }, [client])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

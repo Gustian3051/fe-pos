@@ -20,5 +20,5 @@ export const allowedNav = (permissions: string[]) => NAV.filter((item) => can(pe
 export function homePath(permissions: string[]) {
   if (can(permissions, 'reports.sales')) return '/dashboard'
   if (can(permissions, 'sales.post')) return '/kasir'
-  return '/produk'
+  return allowedNav(permissions)[0]?.href ?? '/produk'
 }

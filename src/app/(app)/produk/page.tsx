@@ -3,14 +3,14 @@
 import { FileSpreadsheet, Plus, Tags } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
-import { LoadMore, Select, Table, TextInput, Toolbar } from '@/components/form/fields'
+import { Check, LoadMore, Select, Table, TextInput, Toolbar } from '@/components/form/fields'
 import { PageTitle } from '@/components/layout/AppShell'
 import { RequirePermission } from '@/components/layout/RequirePermission'
 import { QueryState } from '@/components/state/states'
 import { ActiveBadge, Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/features/auth/session'
-import type { Category, Product } from '@/lib/api/types'
+import type { Brand, Category, Product } from '@/lib/api/types'
 import { useAll, usePaged } from '@/lib/api/useAll'
 import { useDebounced } from '@/lib/useDebounced'
 import { formatRp } from '@/lib/money'
@@ -19,10 +19,18 @@ function Products() {
   const { can } = useSession()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [brand, setBrand] = useState('')
+  const [sellable, setSellable] = useState(false)
   const term = useDebounced(search.trim(), 250)
-  const params = new URLSearchParams({ ...(term && { search: term }), ...(category && { category_id: category }) }).toString()
+  const params = new URLSearchParams({
+    ...(term && { search: term }),
+    ...(category && { category_id: category }),
+    ...(brand && { brand_id: brand }),
+    ...(sellable && { sellable: 'true' }),
+  }).toString()
   const query = usePaged<Product>(params ? `/products?${params}` : '/products')
   const categories = useAll<Category>('/categories')
+  const brands = useAll<Brand>('/brands')
 
   return (
     <>
@@ -66,6 +74,17 @@ function Products() {
             </option>
           ))}
         </Select>
+        <Select aria-label="Saring merek" className="sm:w-48" value={brand} onChange={(e) => setBrand(e.target.value)}>
+          <option value="">Semua merek</option>
+          {brands.data?.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </Select>
+        <div className="shrink-0">
+          <Check label="Hanya bisa dijual" checked={sellable} onChange={(e) => setSellable(e.target.checked)} />
+        </div>
       </Toolbar>
       <QueryState query={query} empty={query.items.length === 0} emptyText="Tidak ada produk yang cocok.">
         <Table head={['Produk', 'SKU', 'Satuan dan harga', 'Status']}>

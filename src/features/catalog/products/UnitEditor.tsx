@@ -105,6 +105,11 @@ export function UnitEditor({ form, onChange, units, can, restrictedClass, locked
                 <textarea className="min-h-11 w-full rounded-lg border border-input bg-card p-2 text-sm" rows={1} value={row.barcodes} onChange={(e) => set(i, { barcodes: e.target.value })} />
               </Field>
             )}
+            {row.sellable && (!row.price.trim() ? (
+              <p className="text-xs text-warning">Belum bisa dijual sebelum ada harga.</p>
+            ) : can.restricted && can.compliance && !row.code ? (
+              <p className="text-xs text-warning">Belum bisa dijual tanpa kode kemasan terbatas.</p>
+            ) : null)}
             <div className="flex flex-wrap items-center gap-4">
               <label className="flex min-h-11 items-center gap-2 text-sm">
                 <input type="radio" name="base-unit" className="size-5" checked={isBase} disabled={!row.unitId} onChange={() => onChange({ ...form, baseUnitId: row.unitId })} />

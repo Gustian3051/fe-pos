@@ -57,3 +57,34 @@ describe('createProxy', () => {
     expect((await res.json()).error.code).toBe('API_UNREACHABLE')
   })
 })
+
+// Di belakang terminator TLS semua klien datang dari satu alamat; alamat asli
+// dibaca dari header hanya bila pengirimnya proxy tepercaya.
+describe('createProxy di belakang reverse proxy', () => {
+  async function forwarded(trusted, header) {
+    let seen
+    const api = await listen((req, res) => {
+      seen = req.headers['x-forwarded-for']
+      res.end()
+    })
+    const proxy = createProxy(api, { trusted })
+    const base = await listen((req, res) => proxy(req, res))
+    await fetch(`${base}/api/v1/x`, { headers: header ? { 'X-Forwarded-For': header } : {} })
+    return seen
+  }
+
+  it('memakai alamat paling kanan yang bukan proxy', async () => {
+    expect(await forwarded('127.0.0.1', '9.9.9.9, 1.2.3.4')).toBe('1.2.3.4')
+    expect(await forwarded('127.0.0.1, 10.0.0.0/8', '1.2.3.4, 10.0.0.5')).toBe('1.2.3.4')
+  })
+
+  it('mengabaikan header dari pengirim yang tidak dipercaya atau isi yang rusak', async () => {
+    expect(await forwarded('10.0.0.1', '1.2.3.4')).toBe('127.0.0.1')
+    expect(await forwarded('127.0.0.1', 'bukan-alamat')).toBe('127.0.0.1')
+    expect(await forwarded('127.0.0.1')).toBe('127.0.0.1')
+  })
+
+  it('menolak daftar yang tidak sah', () => {
+    expect(() => createProxy('http://127.0.0.1:1', { trusted: 'nginx' })).toThrow('TRUSTED_PROXIES')
+  })
+})

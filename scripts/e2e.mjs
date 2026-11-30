@@ -1,6 +1,6 @@
 // Menjalankan Playwright terhadap backend asli dengan database sekali pakai.
 // Hanya database bernama pos_e2e yang dibuang dan dibuat ulang.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -38,7 +38,18 @@ async function waitFor(url) {
   throw new Error(`tidak siap: ${url}`)
 }
 
-async function seedUsers() {
+// Mendaftarkan usaha lewat perintah operator dan mengembalikan kode tokonya.
+function createBusiness(name, email, ownerUrl) {
+  const result = spawnSync(bin('business'), ['create', '-name', name, '-email', email, '-username', 'pemilik', '-display-name', 'Pemilik'], {
+    env: { ...process.env, DATABASE_URL: ownerUrl, NEW_PASSWORD: password },
+    encoding: 'utf8',
+  })
+  const code = /Kode toko: ([A-Z0-9]{6})/.exec(result.stderr ?? '')?.[1]
+  if (!code) throw new Error(`gagal membuat usaha: ${result.stderr ?? result.error}`)
+  return code
+}
+
+async function seedUsers(code) {
   const call = async (path, body, session) => {
     const response = await fetch(`${api}/api/v1${path}`, {
       method: body ? 'POST' : 'GET',
@@ -48,7 +59,7 @@ async function seedUsers() {
     if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`)
     return response
   }
-  const login = await call('/auth/login', { username: 'pemilik', password })
+  const login = await call('/auth/login', { code, username: 'pemilik', password })
   const session = { cookie: login.headers.getSetCookie()[0].split(';')[0], csrf: (await login.json()).data.csrf_token }
   const roles = (await (await call('/roles', undefined, session)).json()).data
   for (const [username, code, name] of [['admin', 'ADMIN', 'Admin Toko'], ['kasir', 'CASHIER', 'Kasir Satu']]) {
@@ -62,25 +73,25 @@ async function main() {
   mkdirSync(out, { recursive: true })
   psql(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
   psql(`CREATE DATABASE ${DB} OWNER pos_owner`)
-  for (const name of ['api', 'migrate', 'bootstrap-owner']) run('go', ['build', '-o', bin(name), `./cmd/${name}`], { cwd: backend })
-  run(bin('migrate'), [], { env: { ...process.env, DATABASE_URL: dbUrl('pos_owner', process.env.POS_OWNER_PASSWORD ?? 'pos_owner') } })
+  for (const name of ['api', 'migrate', 'business']) run('go', ['build', '-o', bin(name), `./cmd/${name}`], { cwd: backend })
+  const ownerUrl = dbUrl('pos_owner', process.env.POS_OWNER_PASSWORD ?? 'pos_owner')
+  run(bin('migrate'), [], { env: { ...process.env, DATABASE_URL: ownerUrl } })
   const appUrl = dbUrl('pos_app', process.env.POS_APP_PASSWORD ?? 'pos_app')
-  run(bin('bootstrap-owner'), ['-username', 'pemilik', '-display-name', 'Pemilik'], {
-    env: { ...process.env, DATABASE_URL: appUrl, BOOTSTRAP_OWNER_PASSWORD: password },
-  })
+  const code = createBusiness('Toko Uji', 'pemilik@toko-uji.test', ownerUrl)
+  const codeB = createBusiness('Toko Sebelah', 'pemilik@toko-sebelah.test', ownerUrl)
   start(bin('api'), [], {
     DATABASE_URL: appUrl, HTTP_ADDR: `127.0.0.1:${API_PORT}`, APP_ENV: 'development', APP_ORIGIN: web,
     TRUSTED_PROXIES: '127.0.0.1', LOGIN_RATE_LIMIT: '1000',
   })
   await waitFor(`${api}/health/ready`)
-  await seedUsers()
+  await seedUsers(code)
 
   run(process.execPath, ['node_modules/next/dist/bin/next', 'build'])
   start(process.execPath, ['server.mjs'], { NODE_ENV: 'production', PORT: String(WEB_PORT), API_URL: api })
   await waitFor(`${web}/health/ready`)
 
   run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)], {
-    env: { ...process.env, E2E_WEB_URL: web, E2E_PASSWORD: password },
+    env: { ...process.env, E2E_WEB_URL: web, E2E_PASSWORD: password, E2E_CODE: code, E2E_CODE_B: codeB },
   })
 }
 

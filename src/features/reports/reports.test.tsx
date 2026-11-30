@@ -59,7 +59,7 @@ it('laba menampilkan barang rusak, selisih pembelian, biaya dari laci dan hasiln
   mockApi(() => ({ data: { revenue_rp: '187000', cogs_rp: '168000', gross_profit_rp: '19000', damaged_loss_rp: '1500', purchase_variance_rp: '-80000', expense_rp: '20000', net_after_rp: '-82500', daily: [] } }))
   renderWithSession(<Reports />, ['reports.cost'])
   expect(await screen.findByText('-Rp82.500')).toBeInTheDocument()
-  for (const text of ['Barang rusak', 'Selisih koreksi pembelian', 'Biaya dari laci', 'Laba setelah biaya']) expect(screen.getByText(text)).toBeInTheDocument()
+  for (const text of ['Barang rusak', 'Selisih retur & koreksi beli', 'Biaya dari laci', 'Laba setelah biaya']) expect(screen.getByText(text)).toBeInTheDocument()
   expect(screen.getByText(/tidak termasuk biaya yang dibayar di luar laci/)).toBeInTheDocument()
 })
 

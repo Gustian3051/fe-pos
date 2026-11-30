@@ -2,7 +2,7 @@
 // bayar → cetak → laporan → tutup, di ukuran HP dan laptop. Semua lewat layar.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { login, password } from './helpers'
+import { login, password, code } from './helpers'
 
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `gulir samping di ${page.url()}`).toBe(true)
@@ -92,6 +92,7 @@ for (const [label, viewport, suffix] of [
     const cashier = await (await browser.newContext({ viewport })).newPage()
     await cashier.goto('/login')
     await noSeriousViolations(cashier)
+    await cashier.getByLabel('Kode toko').fill(code)
     await cashier.getByLabel('Username').fill(username)
     await cashier.getByLabel('Password').fill(password)
     await cashier.getByRole('button', { name: 'Masuk' }).click()

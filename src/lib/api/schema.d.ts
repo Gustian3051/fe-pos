@@ -3889,6 +3889,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "auth.BusinessInfo": {
+            code?: string;
+            name?: string;
+        };
         "auth.ChangePasswordRequest": {
             current_password?: string;
             new_password?: string;
@@ -3900,8 +3904,14 @@ export interface components {
             username?: string;
         };
         "auth.LoginRequest": {
+            code?: string;
+            email?: string;
             password?: string;
             username?: string;
+        };
+        "auth.OutletInfo": {
+            id?: string;
+            name?: string;
         };
         "auth.ResetPasswordRequest": {
             new_password?: string;
@@ -3917,7 +3927,9 @@ export interface components {
             id?: string;
         };
         "auth.SessionResponse": {
+            business?: components["schemas"]["auth.BusinessInfo"];
             csrf_token?: string;
+            outlet?: components["schemas"]["auth.OutletInfo"];
             permissions?: string[];
             timezone?: string;
             user?: components["schemas"]["auth.SessionUser"];

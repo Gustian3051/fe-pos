@@ -1,7 +1,7 @@
 // Berjalan setelah register.spec.ts (urutan nama berkas): memakai penjualannya.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { login, password } from './helpers'
+import { login, password, code } from './helpers'
 
 async function noSeriousViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -60,6 +60,7 @@ test('ganti password mengeluarkan perangkat lain, bukan yang ini', async ({ page
 test('di lebar HP dialog ganti password terbuka dari menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/login')
+  await page.getByLabel('Kode toko').fill(code)
   await page.getByLabel('Username').fill('admin')
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Masuk' }).click()

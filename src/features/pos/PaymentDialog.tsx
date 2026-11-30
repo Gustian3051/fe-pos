@@ -1,14 +1,15 @@
 'use client'
 
+import { useQueries } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Field, Select, TextInput } from '@/components/form/fields'
-import { ErrorNote, Loading } from '@/components/state/states'
+import { ErrorNote, Loading, relabel } from '@/components/state/states'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useSession } from '@/features/auth/session'
 import { api, ApiError } from '@/lib/api/client'
-import type { Quote } from '@/lib/api/types'
+import type { Product, Quote } from '@/lib/api/types'
 import { compareDecimal, formatQty, formatRp, parseMoneyInput, subMoney, sumMoney } from '@/lib/money'
 import { listPending } from '@/lib/pending'
 import { submitOrDefer } from '@/lib/pending/useDeferred'
@@ -24,11 +25,13 @@ const STALE = ['PRICE_CHANGED', 'INVENTORY_CHANGED', 'POLICY_CHANGED']
 // Kembalian di atas ini hampir pasti salah ketik atau barcode yang terscan.
 const SUSPICIOUS_CHANGE = '1000000'
 
-export function PaymentDialog({ sessionId, lines, stillCurrent, onClose, onSold, onDeferred }: {
+export function PaymentDialog({ sessionId, lines, stillCurrent, onPrices, onClose, onSold, onDeferred }: {
   sessionId: string
   lines: CartLine[]
   /** false bila keranjang tersimpan sudah berbeda (diubah tab lain). */
   stillCurrent?: () => boolean
+  /** Harga terbaru dari server, untuk memperbarui keranjang. */
+  onPrices?: (prices: Record<string, string>) => void
   onClose: () => void
   onSold: (sale: SaleResult) => void
   onDeferred: () => void
@@ -47,19 +50,57 @@ export function PaymentDialog({ sessionId, lines, stillCurrent, onClose, onSold,
   const sending = useRef(false)
 
   const names = Object.fromEntries(lines.map((l) => [l.productUnitId, `${l.name} — ${l.unit}`]))
+  // Rincian galat server menyebut ID produk atau nomor baris.
+  const lineName = useCallback(
+    (field: string) => {
+      const row = /^items\[(\d+)\]/.exec(field)
+      if (row) {
+        const line = lines[Number(row[1])]
+        return line && `${line.name} — ${line.unit}`
+      }
+      return lines.find((l) => field === `product_id:${l.productId}`)?.name
+    },
+    [lines],
+  )
+  const priced = useRef(onPrices)
+  priced.current = onPrices
   const fetchQuote = useCallback(async () => {
-    const { data } = await api<Quote>('POST', '/sales/quote', {
-      body: { cashier_session_id: sessionId, items: lines.map((l) => ({ product_unit_id: l.productUnitId, quantity: l.qty })) },
-    })
-    return data
-  }, [sessionId, lines])
+    try {
+      const { data } = await api<Quote>('POST', '/sales/quote', {
+        body: { cashier_session_id: sessionId, items: lines.map((l) => ({ product_unit_id: l.productUnitId, quantity: l.qty })) },
+      })
+      priced.current?.(Object.fromEntries(data.items.map((it) => [it.product_unit_id, it.unit_price_rp])))
+      return data
+    } catch (error) {
+      throw relabel(error, lineName)
+    }
+  }, [sessionId, lines, lineName])
 
   const asked = useRef(false)
   useEffect(() => {
     if (asked.current) return
     asked.current = true
-    fetchQuote().then(setQuote, setError)
-  }, [fetchQuote])
+    fetchQuote().then((first) => {
+      // Harga bisa berubah sejak barang dimasukkan ke keranjang.
+      const changed = first.items.flatMap((it) => {
+        const line = lines.find((l) => l.productUnitId === it.product_unit_id)
+        return line && line.priceRp !== it.unit_price_rp
+          ? [`Harga ${line.name} — ${line.unit} berubah: ${formatRp(line.priceRp)} → ${formatRp(it.unit_price_rp)}`]
+          : []
+      })
+      if (changed.length > 0) setChanges(changed)
+      setQuote(first)
+    }, setError)
+  }, [fetchQuote, lines])
+
+  // Rencana buka kemasan hanya berisi ID satuan, dan satuan induknya sering
+  // tidak ada di keranjang: ambil namanya dari produk.
+  const products = useQueries({
+    queries: (quote?.unpack_plan.length ? [...new Set(lines.map((l) => l.productId))] : []).map((id) => ({
+      queryKey: ['product', id],
+      queryFn: () => api<Product>('GET', `/products/${id}`),
+    })),
+  })
 
   const nonCash = quote ? sumMoney(others.map((o) => parseMoneyInput(o.amount) ?? '0')) : '0'
   const cashDue = quote ? subMoney(quote.total_rp, nonCash) : '0'
@@ -115,13 +156,15 @@ export function PaymentDialog({ sessionId, lines, stillCurrent, onClose, onSold,
           setQuote(null)
           setError(again)
         }
-      } else setError(cause)
+      } else setError(relabel(cause, lineName))
     }
     sending.current = false
     setBusy(false)
   }
 
-  const unit = (id: string) => lines.find((l) => l.productUnitId === id)?.unit ?? 'kemasan'
+  const owner = (id: string) => products.map((q) => q.data?.data).find((p) => p?.units?.some((u) => u.id === id))
+  const unit = (id: string) =>
+    owner(id)?.units.find((u) => u.id === id)?.unit_name ?? lines.find((l) => l.productUnitId === id)?.unit ?? 'kemasan'
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -148,6 +191,7 @@ export function PaymentDialog({ sessionId, lines, stillCurrent, onClose, onSold,
                   {quote.unpack_plan.map((s, i) => (
                     <li key={i}>
                       Buka {formatQty(s.parent_quantity)} {unit(s.parent_product_unit_id)} menjadi {unit(s.child_product_unit_id)}
+                      {owner(s.parent_product_unit_id) ? ` (${owner(s.parent_product_unit_id)!.name})` : ''}
                     </li>
                   ))}
                 </ul>
@@ -173,7 +217,7 @@ export function PaymentDialog({ sessionId, lines, stillCurrent, onClose, onSold,
                     <TextInput inputMode="numeric" value={o.amount} onChange={(e) => set({ amount: e.target.value })} />
                   </Field>
                   <Field label="Nomor referensi">
-                    <TextInput value={o.reference} onChange={(e) => set({ reference: e.target.value })} />
+                    <TextInput maxLength={100} value={o.reference} onChange={(e) => set({ reference: e.target.value })} />
                   </Field>
                 </div>
               )

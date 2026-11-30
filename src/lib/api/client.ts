@@ -41,6 +41,19 @@ export function onUnauthenticated(handler: () => void) {
   unauthenticated = handler
 }
 
+// Penolakan yang berarti data di layar (atau token CSRF) sudah usang.
+const STALE = ['VERSION_MISMATCH', 'PURCHASE_CHANGED', 'LINE_RETURNED', 'RETURN_CHANGED', 'SHIFT_CLOSED', 'SHIFT_ALREADY_OPEN', 'ALREADY_REVERSED', 'CSRF_INVALID']
+let stale: () => void = () => {}
+
+export function onStale(handler: () => void) {
+  stale = handler
+}
+
+// Permintaan yang tidak mengubah data: kegagalannya bukan "hasil belum diketahui".
+const readsOnly = (method: string, path: string) => method === 'GET' || /\/(login|quote|preview|check)$/.test(path)
+
+const unreachable = (status: number) => new ApiError(status, 'UNREACHABLE', 'Server tidak dapat dihubungi. Coba lagi.')
+
 type Options = {
   body?: unknown
   ifMatch?: string
@@ -76,6 +89,7 @@ export async function api<T>(method: string, path: string, options: Options = {}
     payload = text ? JSON.parse(text) : undefined
   } catch (cause) {
     if (options.signal?.aborted) throw cause
+    if (readsOnly(method, path)) throw unreachable(0)
     throw new UnknownOutcomeError()
   } finally {
     clearTimeout(timer)
@@ -85,9 +99,12 @@ export async function api<T>(method: string, path: string, options: Options = {}
     const etag = response.headers.get('ETag')?.replace(/"/g, '')
     return { data: payload?.data as T, ...(payload?.meta && { meta: payload.meta }), ...(etag && { etag }) }
   }
-  if (response.status >= 500) throw new UnknownOutcomeError()
+  if (response.status >= 500 && !readsOnly(method, path)) throw new UnknownOutcomeError()
 
-  const error = payload?.error ?? {}
-  if (error.code === 'UNAUTHENTICATED') unauthenticated()
-  throw new ApiError(response.status, error.code ?? 'UNKNOWN', error.message ?? 'Permintaan gagal.', error.details ?? [], error.request_id)
+  const error = payload?.error
+  if (!error && response.status >= 500) throw unreachable(response.status)
+  if (error?.code === 'UNAUTHENTICATED') unauthenticated()
+  if (STALE.includes(error?.code)) stale()
+  const message = error?.code === 'CSRF_INVALID' ? 'Sesi diperbarui. Periksa nama pengguna di menu, lalu ulangi.' : (error?.message ?? 'Permintaan gagal.')
+  throw new ApiError(response.status, error?.code ?? 'UNKNOWN', message, error?.details ?? [], error?.request_id)
 }

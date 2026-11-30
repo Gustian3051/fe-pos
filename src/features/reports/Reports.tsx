@@ -4,7 +4,7 @@ import { Banknote, Coins, Download, HandCoins, PackageX, ReceiptText, RotateCcw,
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Check, Field, LoadMore, Table, TextInput, Toolbar } from '@/components/form/fields'
-import { QueryState } from '@/components/state/states'
+import { Empty, QueryState } from '@/components/state/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatCard } from '@/components/ui/card'
@@ -63,15 +63,24 @@ export function RangeFields({ range }: { range: ReturnType<typeof useRange> }) {
   )
 }
 
-// Unduhan memakai cookie sesi pada origin yang sama.
-const Csv = ({ href }: { href: string }) => (
-  <Button asChild variant="outline" className="h-11">
-    <a href={href} download>
+// Unduhan memakai cookie sesi pada origin yang sama. Dimatikan bila filternya
+// ditolak server, agar yang terunduh bukan pesan galat.
+const Csv = ({ href, disabled }: { href: string; disabled?: boolean }) =>
+  disabled ? (
+    <Button variant="outline" className="h-11" disabled>
       <Download aria-hidden />
       Unduh CSV
-    </a>
-  </Button>
-)
+    </Button>
+  ) : (
+    <Button asChild variant="outline" className="h-11">
+      <a href={href} download>
+        <Download aria-hidden />
+        Unduh CSV
+      </a>
+    </Button>
+  )
+
+export const NeedsRange = () => <Empty>Isi tanggal “Dari” dan “Sampai”.</Empty>
 
 function SalesTab() {
   const range = useRange()
@@ -81,9 +90,9 @@ function SalesTab() {
     <div className="space-y-3">
       <Toolbar className="flex flex-wrap items-end justify-between gap-2">
         <RangeFields range={range} />
-        <Csv href={`/api/v1/reports/sales?${range.query}&format=csv`} />
+        <Csv href={`/api/v1/reports/sales?${range.query}&format=csv`} disabled={!range.ready || query.isError} />
       </Toolbar>
-      <QueryState query={query}>
+      {!range.ready ? <NeedsRange /> : <QueryState query={query}>
         {data && (
           <>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -108,7 +117,7 @@ function SalesTab() {
             </Table>
           </>
         )}
-      </QueryState>
+      </QueryState>}
     </div>
   )
 }
@@ -121,9 +130,9 @@ function ProfitTab() {
     <div className="space-y-3">
       <Toolbar className="flex flex-wrap items-end justify-between gap-2">
         <RangeFields range={range} />
-        <Csv href={`/api/v1/reports/profit?${range.query}&format=csv`} />
+        <Csv href={`/api/v1/reports/profit?${range.query}&format=csv`} disabled={!range.ready || query.isError} />
       </Toolbar>
-      <QueryState query={query}>
+      {!range.ready ? <NeedsRange /> : <QueryState query={query}>
         {data && (
           <>
             <div className="grid gap-2 sm:grid-cols-3">
@@ -133,28 +142,31 @@ function ProfitTab() {
             </div>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard icon={PackageX} tone="warning" label="Barang rusak" value={formatRp(data.damaged_loss_rp)} />
-              <StatCard icon={Scale} label="Selisih koreksi pembelian" value={formatRp(data.purchase_variance_rp)} tone={data.purchase_variance_rp.startsWith('-') ? 'danger' : undefined} />
+              <StatCard icon={Scale} label="Selisih retur & koreksi beli" value={formatRp(data.purchase_variance_rp)} tone={data.purchase_variance_rp.startsWith('-') ? 'danger' : undefined} />
               <StatCard icon={Wallet} tone="warning" label="Biaya dari laci" value={formatRp(data.expense_rp)} />
               <StatCard icon={HandCoins} label="Laba setelah biaya" value={formatRp(data.net_after_rp)} tone={data.net_after_rp.startsWith('-') ? 'danger' : undefined} />
             </div>
             <p className="text-sm text-muted-foreground">
-              Omzet dan HPP sudah dikurangi retur. Laba setelah biaya = laba kotor − barang rusak + selisih koreksi pembelian − biaya dari laci; tidak
+              Omzet dan HPP sudah dikurangi retur. Laba setelah biaya = laba kotor − barang rusak + selisih retur & koreksi pembelian − biaya dari laci; tidak
               termasuk biaya yang dibayar di luar laci, jadi belum laba bersih toko.
             </p>
-            <Table head={['Tanggal', 'Omzet', 'HPP', 'Laba kotor', 'Setelah biaya']}>
+            <Table head={['Tanggal', 'Omzet', 'HPP', 'Laba kotor', 'Rusak', 'Selisih beli', 'Biaya laci', 'Setelah biaya']}>
               {data.daily.map((d) => (
                 <tr key={d.date}>
                   <td>{d.date}</td>
                   <td>{formatRp(d.revenue_rp)}</td>
                   <td>{formatRp(d.cogs_rp)}</td>
                   <td>{formatRp(d.gross_profit_rp)}</td>
+                  <td>{formatRp(d.damaged_loss_rp)}</td>
+                  <td>{formatRp(d.purchase_variance_rp)}</td>
+                  <td>{formatRp(d.expense_rp)}</td>
                   <td>{formatRp(d.net_after_rp)}</td>
                 </tr>
               ))}
             </Table>
           </>
         )}
-      </QueryState>
+      </QueryState>}
     </div>
   )
 }
@@ -172,7 +184,7 @@ function StockTab() {
       </Toolbar>
       <p className="text-sm text-muted-foreground">Keadaan saat ini; tidak ada filter tanggal.</p>
       <QueryState query={query} empty={query.items.length === 0}>
-        <Table head={['Produk', 'SKU', 'Stok', ...(withValue ? ['Nilai'] : [])]}>
+        <Table head={['Produk', 'SKU', 'Stok', 'Kemasan fisik', ...(withValue ? ['Nilai'] : [])]}>
           {query.items.map((b) => (
             <tr key={b.product_id}>
               <td className="font-medium">{b.name}</td>
@@ -181,6 +193,7 @@ function StockTab() {
                 {formatQty(b.base_qty)} {b.base_unit}
                 {b.low_stock && <Badge tone="warning" className="ml-2">menipis</Badge>}
               </td>
+              <td>{b.inventory_mode === 'PACKAGED' ? b.buckets?.map((k) => `${formatQty(k.quantity)} ${k.unit_name}`).join(' · ') : '—'}</td>
               {withValue && <td>{b.value_rp !== undefined ? formatRp(b.value_rp) : ''}</td>}
             </tr>
           ))}
@@ -192,12 +205,25 @@ function StockTab() {
 }
 
 function ShiftTab() {
+  // Kosong = semua shift; server meminta kedua tanggal sekaligus.
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const filter = from && to ? `from=${from}&to=${to}` : ''
+  const partial = Boolean(from) !== Boolean(to)
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Csv href="/api/v1/reports/shifts?format=csv" />
-      </div>
-      <ShiftList />
+      <Toolbar className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Dari">
+            <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+          <Field label="Sampai">
+            <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+        </div>
+        <Csv href={`/api/v1/reports/shifts?${filter ? `${filter}&` : ''}format=csv`} disabled={partial} />
+      </Toolbar>
+      <ShiftList filter={filter} />
     </div>
   )
 }

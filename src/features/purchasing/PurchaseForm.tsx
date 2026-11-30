@@ -22,16 +22,16 @@ function ProductPicker({ onPick }: { onPick: (line: PurchaseLine) => void }) {
   const term = useDebounced(search.trim(), 250)
   const query = useQuery({
     queryKey: ['purchase-picker', term],
-    queryFn: async () => (await api<Product[]>('GET', `/products?limit=8&search=${encodeURIComponent(term)}`)).data,
+    queryFn: () => api<Product[]>('GET', `/products?limit=20&search=${encodeURIComponent(term)}`),
     enabled: term.length > 0,
   })
   return (
     <div className="space-y-2">
       <TextInput aria-label="Cari barang yang dibeli" placeholder="Cari barang (nama, SKU, barcode)" value={search} onChange={(e) => setSearch(e.target.value)} />
-      {term && query.data?.length === 0 && <p className="text-sm text-muted-foreground">Tidak ditemukan.</p>}
+      {term && query.data?.data.length === 0 && <p className="text-sm text-muted-foreground">Tidak ditemukan.</p>}
       {term && (
         <ul aria-label="Hasil pencarian barang" className="flex flex-wrap gap-2">
-          {query.data?.flatMap((p) =>
+          {query.data?.data.flatMap((p) =>
             p.units.filter((u) => u.is_purchasable && u.is_active && p.is_active).map((u) => (
               <li key={u.id}>
                 <Button
@@ -50,6 +50,7 @@ function ProductPicker({ onPick }: { onPick: (line: PurchaseLine) => void }) {
           )}
         </ul>
       )}
+      {term && query.data?.meta?.next_cursor && <p className="text-sm text-muted-foreground">Masih ada hasil lain. Ketik lebih spesifik.</p>}
     </div>
   )
 }
@@ -98,7 +99,7 @@ export function PurchaseForm({ onDone }: { onDone: (id: string | null) => void }
           </Select>
         </Field>
         <Field label="Nomor faktur supplier (opsional)">
-          <TextInput value={form.invoice} onChange={(e) => setForm({ ...form, invoice: e.target.value })} />
+          <TextInput maxLength={100} value={form.invoice} onChange={(e) => setForm({ ...form, invoice: e.target.value })} />
         </Field>
       </div>
       </Card>
@@ -150,8 +151,14 @@ export function PurchaseForm({ onDone }: { onDone: (id: string | null) => void }
               </Field>
             ) : (
               <Field label="Nomor referensi">
-                <TextInput value={p.reference} onChange={(e) => setPayment(i, { reference: e.target.value })} />
+                <TextInput maxLength={100} value={p.reference} onChange={(e) => setPayment(i, { reference: e.target.value })} />
               </Field>
+            )}
+            {form.payments.length > 1 && (
+              <Button type="button" variant="outline" className="h-11 sm:col-span-3 sm:justify-self-end" aria-label={`Hapus pembayaran ${i + 1}`} onClick={() => setForm({ ...form, payments: form.payments.filter((_, j) => j !== i) })}>
+                <Trash2 aria-hidden />
+                Hapus pembayaran
+              </Button>
             )}
           </div>
         ))}

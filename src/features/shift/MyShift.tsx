@@ -48,7 +48,8 @@ export function CloseDialog({ shiftId, emergency, onClosed, onClose }: {
       const closed = await submitOrDefer<Shift>({ userId: user.id, kind: 'shift-close', path: `/cashier/sessions/${shiftId}/close`, body, label: 'Tutup shift' })
       if (closed) onClosed(closed)
     } catch (error) {
-      if (!needsNote(error)) throw error
+      // Dengan catatan terisi, penolakan close_note berarti hal lain (mis. terlalu panjang).
+      if (!needsNote(error) || body.close_note) throw error
       setLocked(true)
       throw new Error('Uang tidak pas. Tulis penyebabnya lalu tutup sekali lagi.')
     }
@@ -62,7 +63,7 @@ export function CloseDialog({ shiftId, emergency, onClosed, onClose }: {
       </Field>
       {(locked || emergency) && (
         <Field label={emergency ? 'Alasan menutup shift orang lain' : 'Penyebab uang tidak pas'}>
-          <TextInput value={note} onChange={(e) => setNote(e.target.value)} required />
+          <TextInput maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} required />
         </Field>
       )}
     </FormDialog>

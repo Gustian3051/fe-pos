@@ -8,14 +8,21 @@ import { ErrorNote, QueryState } from '@/components/state/states'
 import { Alert } from '@/components/ui/alert'
 import { ActiveBadge, Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/features/auth/session'
-import { api } from '@/lib/api/client'
+import { api, ApiError } from '@/lib/api/client'
 import type { Register } from '@/lib/api/types'
 import { useAll, usePaged } from '@/lib/api/useAll'
 import { formatDateTime } from '@/lib/date'
 
 // ---------------------------------------------------------------- Toko
+
+/** Formulir ini dibuat ulang saat versinya berubah, jadi pesannya lewat toast. */
+const noticeIfStale = (error: unknown): never => {
+  if (error instanceof ApiError && error.code === 'VERSION_MISMATCH') toast('Data sudah diubah pengguna lain dan dimuat ulang. Isi lagi perubahan Anda.')
+  throw error
+}
 
 type Store = { name: string; address: string; timezone: string; version: string }
 const ZONES = ['Asia/Jakarta', 'Asia/Pontianak', 'Asia/Makassar', 'Asia/Jayapura']
@@ -30,7 +37,7 @@ function StoreForm({ store }: { store: Store }) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void action.run(async () => {
-      await api('PATCH', '/settings/store', { body: form, ifMatch: store.version })
+      await api('PATCH', '/settings/store', { body: form, ifMatch: store.version }).catch(noticeIfStale)
       setSaved(true)
       // Zona waktu sesi ikut berubah.
       await client.invalidateQueries()
@@ -75,9 +82,32 @@ function StoreForm({ store }: { store: Store }) {
   )
 }
 
+// Hanya dibaca: kode dibuat saat usaha didaftarkan.
+function BusinessCard() {
+  const { business, outlet } = useSession()
+  return (
+    <section aria-label="Usaha dan cabang" className="max-w-lg rounded-xl border bg-card p-5 text-sm shadow-card">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dt className="text-muted-foreground">Usaha</dt>
+        <dd className="font-semibold break-words">{business.name}</dd>
+        <dt className="text-muted-foreground">Kode toko</dt>
+        <dd className="font-mono font-bold tracking-widest">{business.code}</dd>
+        <dt className="text-muted-foreground">Cabang</dt>
+        <dd className="break-words">{outlet.name}</dd>
+      </dl>
+      <p className="mt-2 text-muted-foreground">Karyawan memakai kode toko ini untuk masuk. Nama dan alamat di bawah dipakai pada struk.</p>
+    </section>
+  )
+}
+
 function StoreTab() {
   const query = useQuery({ queryKey: ['store'], queryFn: async () => (await api<Store>('GET', '/settings/store')).data })
-  return <QueryState query={query}>{query.data && <StoreForm key={query.data.version} store={query.data} />}</QueryState>
+  return (
+    <div className="space-y-3">
+      <BusinessCard />
+      <QueryState query={query}>{query.data && <StoreForm key={query.data.version} store={query.data} />}</QueryState>
+    </div>
+  )
 }
 
 // ---------------------------------------------------------------- Kelayakan
@@ -93,9 +123,10 @@ function ComplianceForm({ value }: { value: Compliance }) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void action.run(async () => {
-      await api('PATCH', '/settings/compliance', { body: { restricted_sales_eligible: eligible, reason }, ifMatch: value.version })
+      await api('PATCH', '/settings/compliance', { body: { restricted_sales_eligible: eligible, reason }, ifMatch: value.version }).catch(noticeIfStale)
       setReason('')
-      await client.invalidateQueries({ queryKey: ['compliance'] })
+      // Toko dan kelayakan memakai versi cabang yang sama.
+      await Promise.all([client.invalidateQueries({ queryKey: ['compliance'] }), client.invalidateQueries({ queryKey: ['store'] })])
     })
   }
   return (
@@ -219,6 +250,8 @@ function UsersTab() {
           onClose={() => setResetting(null)}
           onSubmit={async () => {
             await api('POST', `/users/${resetting.id}/reset-password`, { body: { new_password: password } })
+            // Versi pengguna naik; tanpa ini "Ubah" berikutnya ditolak.
+            await client.invalidateQueries({ queryKey: ['/users'] })
           }}
         >
           <Field label="Password baru" hint="Semua sesi pengguna ini akan diakhiri.">
@@ -289,27 +322,49 @@ function RegistersTab() {
 
 // ---------------------------------------------------------------- Audit
 
-type Audit = { id: string; action: string; entity_type: string; entity_id: string | null; actor_id: string | null; reason: string | null; created_at: string }
+type Audit = { id: string; action: string; entity_type: string; entity_id: string | null; actor_id: string | null; request_id: string; reason: string | null; created_at: string }
+
+const ENTITIES: Record<string, string> = {
+  sale: 'Penjualan', purchase: 'Pembelian', stock_operation: 'Operasi stok', cashier_session: 'Shift', cash_entry: 'Kas', product: 'Produk',
+  product_unit: 'Harga satuan', barcode: 'Barcode', category: 'Kategori', brand: 'Merek', unit: 'Satuan', supplier: 'Supplier', register: 'Terminal',
+  store: 'Toko', user: 'Pengguna', session: 'Masuk/keluar', business: 'Usaha',
+}
 
 function AuditTab() {
   const { timezone, can } = useSession()
-  const query = usePaged<Audit>('/audit-logs')
+  const [entity, setEntity] = useState('')
+  const query = usePaged<Audit>(entity ? `/audit-logs?entity_type=${entity}` : '/audit-logs')
   const users = useAll<User>('/users', can('users.write'))
   const name = (id: string | null) => users.data?.find((u) => u.id === id)?.username ?? (id ? id.slice(0, 8) : 'sistem')
   return (
+    <div className="space-y-3">
+    <Select aria-label="Saring jenis data" className="sm:w-60" value={entity} onChange={(e) => setEntity(e.target.value)}>
+      <option value="">Semua jenis data</option>
+      {Object.entries(ENTITIES).map(([value, label]) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </Select>
     <QueryState query={query} empty={query.items.length === 0}>
-      <Table head={['Waktu', 'Pelaku', 'Tindakan', 'Alasan']}>
+      <Table head={['Waktu', 'Pelaku', 'Tindakan', 'Data', 'Alasan', 'Kode']}>
         {query.items.map((a) => (
           <tr key={a.id}>
             <td className="whitespace-nowrap">{formatDateTime(a.created_at, timezone)}</td>
             <td>{name(a.actor_id)}</td>
             <td>{a.action}</td>
+            <td className="whitespace-nowrap" title={a.entity_id ?? undefined}>
+              {ENTITIES[a.entity_type] ?? a.entity_type}
+              {a.entity_id && <span className="font-mono text-xs text-muted-foreground"> {a.entity_id.slice(0, 8)}</span>}
+            </td>
             <td>{a.reason ?? '—'}</td>
+            <td className="font-mono text-xs whitespace-nowrap text-muted-foreground" title={a.request_id}>{a.request_id?.slice(0, 8)}</td>
           </tr>
         ))}
       </Table>
       <LoadMore query={query} />
     </QueryState>
+    </div>
   )
 }
 

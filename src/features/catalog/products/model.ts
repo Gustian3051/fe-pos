@@ -83,7 +83,8 @@ function qty(label: string, input: string) {
   return value
 }
 
-function unitInputs(form: ProductForm, can: Abilities, existing: Set<string>) {
+/** `existing`: satuan yang sudah tersimpan beserta kode kemasannya. */
+function unitInputs(form: ProductForm, can: Abilities, existing: Map<string, string>) {
   if (!form.rows.some((r) => r.unitId === form.baseUnitId)) throw new Error('Pilih satuan dasar yang ada di daftar satuan.')
   return computeFactors(form.mode, form.baseUnitId, form.rows).map((r) => {
     if (!r.unitId) throw new Error('Setiap baris satuan harus dipilih.')
@@ -105,7 +106,8 @@ function unitInputs(form: ProductForm, can: Abilities, existing: Set<string>) {
     unit.is_sellable = r.sellable
     unit.is_purchasable = r.purchasable
     unit.is_active = r.active
-    if (can.compliance && can.restricted && r.code) unit.restricted_packaging_code = r.code
+    // Tanpa field ini server mempertahankan kode lama; "" yang menghapusnya.
+    if (can.compliance && can.restricted && (r.code || existing.get(r.unitId))) unit.restricted_packaging_code = r.code
     return unit
   })
 }
@@ -116,7 +118,7 @@ const edges = (form: ProductForm) =>
     : []
 
 export function toProductRequest(form: ProductForm, can: Abilities) {
-  const units = unitInputs(form, can, new Set())
+  const units = unitInputs(form, can, new Map())
   return {
     sku: form.sku.trim(),
     name: form.name.trim(),
@@ -135,7 +137,7 @@ export function toConfigRequest(form: ProductForm, can: Abilities, product: Prod
   return {
     base_unit_id: form.baseUnitId,
     inventory_mode: form.mode,
-    units: unitInputs(form, can, new Set(product.units.map((u) => u.unit_id))),
+    units: unitInputs(form, can, new Map(product.units.map((u) => [u.unit_id, u.restricted_packaging_code ?? '']))),
     packaging_edges: edges(form),
   }
 }

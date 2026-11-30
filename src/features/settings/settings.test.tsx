@@ -29,3 +29,12 @@ it('mengubah alamat memperingatkan bahwa kelayakan akan dicabut', async () => {
   expect(patch.headers.get('If-Match')).toBe('"2"')
   expect(patch.body).toEqual({ name: 'Toko', address: 'Jl. Baru', timezone: 'Asia/Jakarta' })
 })
+
+it('tab toko menampilkan nama usaha, kode toko dan cabang', async () => {
+  mockApi(() => ({ data: store }))
+  renderWithSession(<Settings />, ['settings.read'])
+  const info = await screen.findByRole('region', { name: 'Usaha dan cabang' })
+  expect(info).toHaveTextContent('Toko Uji')
+  expect(info).toHaveTextContent('ABC234')
+  expect(info).toHaveTextContent('Cabang Pasar')
+})

@@ -16,7 +16,7 @@ type Receipt = {
   number: string; posted_at: string; store_name_snapshot: string; store_address_snapshot: string; cashier_name_snapshot: string
   items: { sku: string; product_name: string; unit_name: string; quantity: string; unit_price_rp: string; line_total_rp: string }[]
   total_rp: string
-  payments: { method: string; amount_rp: string; tendered_rp?: string; change_rp?: string }[]
+  payments: { method: string; amount_rp: string; tendered_rp?: string; change_rp?: string; external_reference?: string | null }[]
 }
 
 const METHODS: Record<string, string> = { CASH: 'Tunai', QRIS: 'QRIS', TRANSFER: 'Transfer' }
@@ -58,7 +58,8 @@ function Paper({ receipt, width }: { receipt: Receipt; width: string }) {
       {receipt.payments.map((p, i) => (
         <div key={i}>
           <Row left={METHODS[p.method] ?? p.method} right={formatRp(p.tendered_rp ?? p.amount_rp)} />
-          {p.change_rp !== undefined && <Row left="Kembali" right={formatRp(p.change_rp)} />}
+          {p.change_rp != null && <Row left="Kembali" right={formatRp(p.change_rp)} />}
+          {p.external_reference && <p className="break-all">Ref: {p.external_reference}</p>}
         </div>
       ))}
       <p className="mt-2 text-center">Terima kasih</p>

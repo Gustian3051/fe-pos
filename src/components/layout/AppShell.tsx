@@ -57,6 +57,12 @@ function Links({ onNavigate }: { onNavigate?: () => void }) {
 
 const ON_DARK = 'h-11 w-full border-white/20 bg-transparent text-sidebar-foreground hover:border-white/40 hover:bg-sidebar-hover hover:text-white'
 
+// Nama usaha, agar jelas toko mana yang sedang dibuka.
+function BusinessName({ className }: { className?: string }) {
+  const { business } = useSession()
+  return <p className={cn('truncate text-sm font-bold text-white', className)}>{business.name}</p>
+}
+
 function Account() {
   const { user, logout } = useSession()
   const [asking, setAsking] = useState(false)
@@ -89,12 +95,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col justify-between gap-3 overflow-y-auto bg-sidebar p-3 text-sidebar-foreground lg:flex print:hidden">
         <div className="space-y-4">
           <Logo className="w-full justify-center py-2" />
+          <BusinessName className="px-1 text-center" />
           <Links />
         </div>
         <Account />
       </aside>
       <header className="flex items-center justify-between bg-sidebar px-3 py-2 lg:hidden print:hidden">
         <Logo />
+        <BusinessName className="min-w-0 flex-1 px-3" />
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button variant="outline" className="size-11 border-white/20 bg-transparent text-white hover:bg-sidebar-hover hover:text-white" aria-label="Buka menu">

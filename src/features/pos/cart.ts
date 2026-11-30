@@ -18,6 +18,8 @@ export type Cart = {
   add: (line: CartLine) => void
   setQty: (productUnitId: string, input: string) => boolean
   remove: (productUnitId: string) => void
+  /** Harga di keranjang mengikuti hitungan server. */
+  reprice: (prices: Record<string, string>) => void
   clear: () => void
 }
 
@@ -63,6 +65,7 @@ export function cartFor(userId: string): StoreApi<Cart> {
         return true
       },
       remove: (productUnitId) => put(get().lines.filter((l) => l.productUnitId !== productUnitId)),
+      reprice: (prices) => put(get().lines.map((l) => (prices[l.productUnitId] ? { ...l, priceRp: prices[l.productUnitId] } : l))),
       clear: () => put([]),
     }
   })

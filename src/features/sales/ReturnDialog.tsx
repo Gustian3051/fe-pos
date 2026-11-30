@@ -3,7 +3,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Field, FormDialog, Select, TextInput } from '@/components/form/fields'
-import { ErrorNote } from '@/components/state/states'
+import { ExtraRefunds, needsReference, splitRefund, type RefundPart } from '@/components/form/SplitRefund'
+import { ErrorNote, relabel } from '@/components/state/states'
 import { Alert } from '@/components/ui/alert'
 import { useSession } from '@/features/auth/session'
 import { useDrawer } from '@/features/shift/useDrawer'
@@ -20,6 +21,12 @@ const CONDITIONS = [
   { value: 'DAMAGED', label: 'Rusak' },
 ] as const
 
+const REFUND_VIA = [
+  { value: 'CASH', label: 'Tunai dari laci' },
+  { value: 'QRIS', label: 'QRIS' },
+  { value: 'TRANSFER', label: 'Transfer' },
+]
+
 export const remaining = (item: { quantity: string; returned_qty: string }) => subMoney(item.quantity, item.returned_qty)
 
 export function ReturnDialog({ saleId, number, items, onClose }: { saleId: string; number: string; items: ReturnableItem[]; onClose: () => void }) {
@@ -29,8 +36,10 @@ export function ReturnDialog({ saleId, number, items, onClose }: { saleId: strin
   const [input, setInput] = useState<Record<string, string>>({})
   const [method, setMethod] = useState('CASH')
   const [reference, setReference] = useState('')
+  const [extras, setExtras] = useState<RefundPart[]>([])
   const [reason, setReason] = useState('')
-  const drawer = useDrawer(method === 'CASH')
+  const fromDrawer = method === 'CASH' || extras.some((e) => e.method === 'CASH')
+  const drawer = useDrawer(fromDrawer)
 
   // Hanya isian yang sah; isian salah ditolak saat disimpan.
   const lines = open.flatMap((it) =>
@@ -49,13 +58,16 @@ export function ReturnDialog({ saleId, number, items, onClose }: { saleId: strin
     const invalid = Object.values(input).some((v) => v.trim() !== '' && parseQtyInput(v) === null)
     if (invalid || lines.length === 0) throw new Error('Isi jumlah yang diretur dengan angka yang benar.')
     if (!reason.trim()) throw new Error('Alasan wajib diisi.')
-    if (method !== 'CASH' && !reference.trim()) throw new Error('Nomor referensi wajib diisi.')
-    const shift = method === 'CASH' ? drawer.require() : null
-    const current = await preview(lines)
+    if (needsReference(method) && !reference.trim()) throw new Error('Nomor referensi wajib diisi.')
+    // Rincian galat server menunjuk baris ke-i; ganti dengan nama barangnya.
+    const byLine = (field: string) => open.find((it) => it.id === lines[Number(/^items\[(\d+)\]/.exec(field)?.[1])]?.sale_item_id)?.product_name
+    const current = await preview(lines).catch((error) => Promise.reject(relabel(error, byLine)))
     if (current !== shown) {
       await client.invalidateQueries({ queryKey: ['return-preview', saleId] })
       throw new Error(`Periksa uang kembali (${formatRp(current)}), lalu tekan sekali lagi.`)
     }
+    const parts = splitRefund(current, { method, reference }, extras)
+    const shift = parts.some((p) => p.method === 'CASH') ? drawer.require() : null
     await submitOrDefer({
       userId: user.id,
       kind: 'sale-return',
@@ -65,10 +77,10 @@ export function ReturnDialog({ saleId, number, items, onClose }: { saleId: strin
         items: lines,
         expected_total_rp: current,
         cashier_session_id: shift,
-        payments: [{ method, amount_rp: current, ...(method !== 'CASH' && { external_reference: reference.trim() }) }],
+        payments: parts.map((p) => ({ method: p.method, amount_rp: p.amount, ...(needsReference(p.method) && { external_reference: p.reference.trim() }) })),
       },
       label: `Retur ${number} ${formatRp(current)}`,
-    })
+    }).catch((error) => Promise.reject(relabel(error, byLine)))
     await client.invalidateQueries()
   }
 
@@ -101,18 +113,20 @@ export function ReturnDialog({ saleId, number, items, onClose }: { saleId: strin
       <ErrorNote error={lines.length > 0 ? total.error : null} />
       <Field label="Uang kembali lewat">
         <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          <option value="CASH">Tunai dari laci</option>
-          <option value="QRIS">QRIS</option>
-          <option value="TRANSFER">Transfer</option>
+          {REFUND_VIA.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
       </Field>
-      {method === 'CASH' ? (
-        drawer.field
-      ) : (
+      {needsReference(method) && (
         <Field label="Nomor referensi">
           <TextInput maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
       )}
+      <ExtraRefunds options={REFUND_VIA} rows={extras} onChange={setExtras} />
+      {fromDrawer && drawer.field}
       <Field label="Alasan retur">
         <TextInput maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required />
       </Field>

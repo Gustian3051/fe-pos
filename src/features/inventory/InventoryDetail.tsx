@@ -55,7 +55,7 @@ function Movements({ id, units }: { id: string; units: Product['units'] }) {
               <td>{KIND[m.kind] ?? m.kind}</td>
               <td>{units.find((u) => u.id === m.product_unit_id)?.unit_name}</td>
               <td>{m.base_delta === '0' ? '—' : signed(m.base_delta)}</td>
-              <td>{m.bucket_delta ? signed(m.bucket_delta) : '—'}</td>
+              <td>{m.bucket_delta && m.bucket_delta !== '0' ? signed(m.bucket_delta) : '—'}</td>
               <td>{formatQty(m.qty_after)}</td>
               {withValue && <td>{m.value_delta_rp !== undefined ? formatRp(m.value_delta_rp) : ''}</td>}
               <td><Source movement={m} /></td>
@@ -84,7 +84,7 @@ function Detail({ balance, product }: { balance: Balance; product: Product }) {
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" className="h-11"><Link href="/persediaan"><ArrowLeft aria-hidden />Kembali</Link></Button>
-            {can('inventory.opening') && fresh && (
+            {can('inventory.opening') && fresh && product.is_active && (
               <Button className="h-11" disabled={blocked} onClick={() => setDialog('opening')}><PackagePlus aria-hidden />Stok awal</Button>
             )}
             {can('inventory.adjust') && (

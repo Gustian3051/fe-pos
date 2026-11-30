@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { login } from './helpers'
+import { login, code } from './helpers'
 
 // Berjalan terakhir (urutan nama berkas): memakai produk dan stok dari tes lain.
 test.describe.configure({ mode: 'serial' })
@@ -135,6 +135,7 @@ test('periksa lagi saat sesi habis tetap menyimpan catatan', async ({ page }) =>
 test('di lebar HP keranjang menjadi tombol bawah tanpa gulir samping', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/login')
+  await page.getByLabel('Kode toko').fill(code)
   await page.getByLabel('Username').fill('kasir')
   await page.getByLabel('Password').fill(process.env.E2E_PASSWORD ?? 'sandi-e2e-12345')
   await page.getByRole('button', { name: 'Masuk' }).click()

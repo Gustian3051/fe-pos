@@ -1,5 +1,6 @@
 'use client'
 
+import { useQueryClient } from '@tanstack/react-query'
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { Field, FormDialog, TextInput } from '@/components/form/fields'
@@ -20,6 +21,7 @@ export function ChangePassword({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState(false)
   const [form, setForm] = useState(EMPTY)
+  const client = useQueryClient()
 
   const submit = async () => {
     if (form.next !== form.again) throw new Error('Ulangan password baru tidak sama.')
@@ -29,6 +31,8 @@ export function ChangePassword({ className }: { className?: string }) {
       throw readable(error)
     }
     setDone(true)
+    // Versi akun sendiri ikut naik di daftar pengguna.
+    void client.invalidateQueries({ queryKey: ['/users'] })
   }
   const field = (key: keyof typeof EMPTY, label: string, autoComplete: string) => (
     <Field label={label}>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login } from './helpers'
+import { login, code } from './helpers'
 
 for (const [user, home, hidden] of [
   ['pemilik', '/dashboard', null],
@@ -15,11 +15,12 @@ for (const [user, home, hidden] of [
 
 test('password salah menampilkan pesan server', async ({ page }) => {
   await page.goto('/login')
+  await page.getByLabel('Kode toko').fill(code)
   await page.getByLabel('Username').fill('kasir')
   await page.getByLabel('Password').fill('salah-sekali-123')
   await page.getByRole('button', { name: 'Masuk' }).click()
   // Next juga memasang role=alert untuk pengumuman rute.
-  await expect(page.getByRole('alert').filter({ hasText: 'Username atau password salah.' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Kode toko, username atau password salah.' })).toBeVisible()
 })
 
 test('halaman tanpa izin ditolak dan keluar mengakhiri sesi', async ({ page }) => {
@@ -46,6 +47,7 @@ test('sesi yang hilang mengembalikan ke login', async ({ page, context }) => {
 test('muat ulang tetap masuk dan menu HP bisa dibuka', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/login')
+  await page.getByLabel('Kode toko').fill(code)
   await page.getByLabel('Username').fill('kasir')
   await page.getByLabel('Password').fill(process.env.E2E_PASSWORD ?? 'sandi-e2e-12345')
   await page.getByRole('button', { name: 'Masuk' }).click()

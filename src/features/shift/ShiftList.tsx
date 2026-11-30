@@ -16,13 +16,13 @@ import { CloseDialog, CloseResult } from './MyShift'
 
 type Row = {
   id: string; register_code: string; cashier_id: string; cashier_name: string; status: string; opened_at: string
-  opening_cash_rp: string; expected_cash_rp: string; actual_cash_rp: string | null; variance_rp: string | null; close_note: string | null
+  closed_at: string | null; opening_cash_rp: string; expected_cash_rp: string; actual_cash_rp: string | null; variance_rp: string | null; close_note: string | null
 }
 
 /** Semua shift, untuk pemegang izin tutup darurat. */
-export function ShiftList() {
+export function ShiftList({ filter = '' }: { filter?: string }) {
   const { user, timezone } = useSession()
-  const query = usePaged<Row>('/reports/shifts')
+  const query = usePaged<Row>(filter ? `/reports/shifts?${filter}` : '/reports/shifts')
   const [closing, setClosing] = useState<string | null>(null)
   const [result, setResult] = useState<Shift | null>(null)
   const [cashOf, setCashOf] = useState<Row | null>(null)
@@ -44,7 +44,10 @@ export function ShiftList() {
               <p className="font-semibold">
                 {s.cashier_name} · {s.register_code}
               </p>
-              <p className="text-muted-foreground">{formatDateTime(s.opened_at, timezone)}</p>
+              <p className="text-muted-foreground">
+                {formatDateTime(s.opened_at, timezone)}
+                {s.closed_at ? ` – ${formatDateTime(s.closed_at, timezone)}` : ''}
+              </p>
               <p>
                 Modal {formatRp(s.opening_cash_rp)} · seharusnya {formatRp(s.expected_cash_rp)}
                 {s.actual_cash_rp ? ` · dihitung ${formatRp(s.actual_cash_rp)}` : ''}
@@ -63,17 +66,19 @@ export function ShiftList() {
           ))}
         </ul>
         <div className="hidden sm:block">
-        <Table head={['Dibuka', 'Terminal', 'Kasir', 'Modal', 'Seharusnya', 'Dihitung', 'Selisih', '']}>
+        <Table head={['Dibuka', 'Ditutup', 'Terminal', 'Kasir', 'Modal', 'Seharusnya', 'Dihitung', 'Selisih', '']}>
           {query.items.map((s) => (
             <tr key={s.id}>
               <td className="whitespace-nowrap">{formatDateTime(s.opened_at, timezone)}</td>
+              <td className="whitespace-nowrap">{s.closed_at ? formatDateTime(s.closed_at, timezone) : '—'}</td>
               <td>{s.register_code}</td>
               <td>{s.cashier_name}</td>
               <td>{formatRp(s.opening_cash_rp)}</td>
               <td>{formatRp(s.expected_cash_rp)}</td>
               <td>{s.actual_cash_rp ? formatRp(s.actual_cash_rp) : '—'}</td>
-              <td className={s.variance_rp && s.variance_rp !== '0' ? 'font-semibold text-danger' : ''} title={s.close_note ?? undefined}>
+              <td className={s.variance_rp && s.variance_rp !== '0' ? 'font-semibold text-danger' : ''}>
                 {s.variance_rp ? formatRp(s.variance_rp) : s.status === 'OPEN' ? <Badge tone="info">terbuka</Badge> : '—'}
+                {s.close_note && <span className="block max-w-48 text-xs font-normal text-muted-foreground">{s.close_note}</span>}
               </td>
               <td className="whitespace-nowrap">
                 {cashButton(s, 'mr-2 h-11')}

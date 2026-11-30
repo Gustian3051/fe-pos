@@ -7,6 +7,8 @@ services:
     environment:
       # Backend berjalan dari Compose be-pos dan terbuka di host.
       API_URL: ${API_URL:-http://host.docker.internal:8090}
+      # Alamat terminator TLS di depan server web, bila ada.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

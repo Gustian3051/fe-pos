@@ -7,6 +7,7 @@ import { Logo } from '@/components/layout/Logo'
 import { ErrorNote, Loading } from '@/components/state/states'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { homePath } from '@/features/auth/access'
 import { useSessionQuery } from '@/features/auth/session'
 
@@ -16,9 +17,24 @@ const FEATURES = [
   { icon: ChartColumn, text: 'Laporan penjualan dan shift' },
 ]
 
+// Kode toko diingat di perangkat agar staf cukup mengisinya sekali.
+const CODE_KEY = 'pos.storeCode'
+
+function rememberedCode() {
+  try {
+    return localStorage.getItem(CODE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const session = useSessionQuery()
+  const [mode, setMode] = useState<'staff' | 'owner'>('staff')
+  const [remembered] = useState(rememberedCode)
+  const [code, setCode] = useState(remembered)
+  const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<unknown>(null)
@@ -33,7 +49,16 @@ export default function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      await session.login(username, password)
+      if (mode === 'owner') {
+        await session.login({ email, password })
+        return
+      }
+      await session.login({ code, username, password })
+      try {
+        localStorage.setItem(CODE_KEY, code)
+      } catch {
+        /* penyimpanan diblokir: cukup diketik lagi */
+      }
     } catch (cause) {
       setError(cause)
       setBusy(false)
@@ -69,16 +94,62 @@ export default function LoginPage() {
           <form onSubmit={submit} className="space-y-4 rounded-2xl border bg-card p-6 shadow-card">
             <div>
               <h1 className="text-2xl font-extrabold">Masuk</h1>
-              <p className="text-sm text-muted-foreground">Gunakan akun yang diberikan pemilik toko.</p>
+              <p className="text-sm text-muted-foreground">
+                {mode === 'staff' ? 'Gunakan kode toko dan akun yang diberikan pemilik toko.' : 'Khusus pemilik utama, dengan email yang didaftarkan.'}
+              </p>
             </div>
-            <label className="block space-y-1 text-sm font-semibold">
-              Username
-              <Input className="h-12" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
-            </label>
-            <label className="block space-y-1 text-sm font-semibold">
-              Password
-              <Input className="h-12" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-            </label>
+            <Tabs
+              value={mode}
+              onValueChange={(value) => {
+                setMode(value as 'staff' | 'owner')
+                setError(null)
+              }}
+            >
+              <TabsList className="w-full">
+                <TabsTrigger value="staff">Karyawan</TabsTrigger>
+                <TabsTrigger value="owner">Pemilik (email)</TabsTrigger>
+              </TabsList>
+              <TabsContent value={mode} className="space-y-4">
+                {mode === 'owner' ? (
+                  <label className="block space-y-1 text-sm font-semibold">
+                    Email
+                    <Input className="h-12" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block space-y-1 text-sm font-semibold">
+                      Kode toko
+                      <Input
+                        className="h-12 font-mono tracking-widest"
+                        value={code}
+                        onChange={(e) => setCode(e.target.value.toUpperCase().trim())}
+                        autoComplete="organization"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={6}
+                        autoFocus={!remembered}
+                        required
+                      />
+                    </label>
+                    <label className="block space-y-1 text-sm font-semibold">
+                      Username
+                      <Input
+                        className="h-12"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        autoComplete="username"
+                        autoFocus={!!remembered}
+                        required
+                      />
+                    </label>
+                  </>
+                )}
+                <label className="block space-y-1 text-sm font-semibold">
+                  Password
+                  <Input className="h-12" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                </label>
+              </TabsContent>
+            </Tabs>
             <ErrorNote error={error ?? session.error} />
             <Button type="submit" className="h-12 w-full" disabled={busy}>
               <LogIn aria-hidden />

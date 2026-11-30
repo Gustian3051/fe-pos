@@ -19,7 +19,7 @@ Produksi: `npm run build` lalu `npm start`. Dengan Docker: `docker compose up -d
 | `PORT` | `3000` | Harus cocok dengan `APP_ORIGIN` backend |
 | `HOST` | `127.0.0.1` | Container memakai `0.0.0.0` |
 
-Server web meneruskan `/api` dan `/health` ke backend, jadi browser hanya mengenal satu origin. Ia **menimpa** `X-Forwarded-For` dengan alamat klien; isi `TRUSTED_PROXIES` backend dengan alamat server web agar batas percobaan login dihitung per klien.
+Server web meneruskan `/api` dan `/health` ke backend, jadi browser hanya mengenal satu origin. Ia **menimpa** `X-Forwarded-For` dengan alamat klien; isi `TRUSTED_PROXIES` backend dengan alamat server web agar batas percobaan login dihitung per klien. Bila ada reverse proxy (HTTPS) **di depan** server web, isi juga `TRUSTED_PROXIES` server web dengan alamat proxy itu; tanpa itu semua pengguna terlihat dari satu alamat dan satu orang luar bisa menghabiskan batas percobaan masuk semua toko.
 
 ## Batasan saat ini
 

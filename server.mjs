@@ -11,7 +11,7 @@ const apiUrl = process.env.API_URL || 'http://127.0.0.1:8090'
 const app = next({ dev, hostname: 'localhost', port })
 await app.prepare()
 const handle = app.getRequestHandler()
-const proxy = createProxy(apiUrl)
+const proxy = createProxy(apiUrl, { trusted: process.env.TRUSTED_PROXIES })
 const upgrade = app.getUpgradeHandler()
 
 const server = http.createServer((req, res) => {

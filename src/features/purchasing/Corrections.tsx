@@ -4,6 +4,7 @@ import { PencilLine, Undo2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Field, FormDialog, Select, TextInput } from '@/components/form/fields'
+import { ExtraRefunds, needsReference, splitRefund, type RefundPart } from '@/components/form/SplitRefund'
 import { ErrorNote } from '@/components/state/states'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,8 @@ export type PurchaseReturn = {
   reason: string
   refund_rp: string
   stock_value_rp?: string
-  items: { product_name: string; unit_name: string; quantity: string }[]
+  items: { product_name: string; unit_name: string; quantity: string; refund_rp: string; stock_value_rp?: string }[]
+  payments: { method: string; amount_rp: string; cash_source: string | null; external_reference: string | null }[]
 }
 export type PurchaseCorrection = {
   id: string
@@ -48,15 +50,32 @@ export type PurchaseCorrection = {
 type Props = { purchaseId: string; number: string; items: CorrectableItem[]; onClose: () => void }
 
 const left = (it: CorrectableItem) => subMoney(it.quantity, it.returned_qty)
+const REFUND_VIA = [
+  { value: 'EXTERNAL', label: 'Tunai di luar laci' },
+  { value: 'REGISTER', label: 'Tunai ke laci' },
+  { value: 'TRANSFER', label: 'Transfer' },
+  { value: 'QRIS', label: 'QRIS' },
+]
+
+const paidVia = (p: PurchaseReturn['payments'][number]) =>
+  `${p.method === 'CASH' ? (p.cash_source === 'REGISTER' ? 'tunai ke laci' : 'tunai di luar laci') : p.method === 'QRIS' ? 'QRIS' : 'transfer'} ${formatRp(p.amount_rp)}${p.external_reference ? ` (ref ${p.external_reference})` : ''}`
+
 const deltaText = (delta: string) => (delta.startsWith('-') ? `harga turun ${formatRp(delta.slice(1))}` : `harga naik ${formatRp(delta)}`)
 
 /** Pratinjau dari server untuk isian saat ini; `shown` kosong selama usang. */
 function usePreview<T>(path: string, lines: unknown[]) {
+  const client = useQueryClient()
   const current = JSON.stringify(lines)
   const key = useDebounced(current, 300)
   const fetch = async (items: unknown) => (await api<T>('POST', path, { body: { items } })).data
   const query = useQuery({ queryKey: [path, key], queryFn: () => fetch(JSON.parse(key)), enabled: key !== '[]', retry: false })
-  return { shown: key === current && lines.length > 0 ? query.data : undefined, error: lines.length > 0 ? query.error : null, fetch }
+  /** Hitungan terbaru sekaligus menggantikan yang tampil, agar bisa dikonfirmasi. */
+  const refresh = async (items: unknown[]) => {
+    const data = await fetch(items)
+    client.setQueryData([path, JSON.stringify(items)], data)
+    return data
+  }
+  return { shown: key === current && lines.length > 0 ? query.data : undefined, error: lines.length > 0 ? query.error : null, refresh }
 }
 
 function ReturnDialog({ purchaseId, number, items, onClose }: Props) {
@@ -66,33 +85,35 @@ function ReturnDialog({ purchaseId, number, items, onClose }: Props) {
   const [input, setInput] = useState<Record<string, string>>({})
   const [method, setMethod] = useState('EXTERNAL')
   const [reference, setReference] = useState('')
+  const [extras, setExtras] = useState<RefundPart[]>([])
   const [reason, setReason] = useState('')
-  const drawer = useDrawer(method === 'REGISTER')
+  const toDrawer = method === 'REGISTER' || extras.some((e) => e.method === 'REGISTER')
+  const drawer = useDrawer(toDrawer)
   const lines = open.flatMap((it) => {
     const quantity = parseQtyInput(input[it.id] ?? '')
     return quantity && quantity !== '0' ? [{ purchase_item_id: it.id, quantity }] : []
   })
   const preview = usePreview<{ refund_rp: string }>(`/purchases/${purchaseId}/returns/preview`, lines)
   const refund = preview.shown?.refund_rp
-  const electronic = method === 'TRANSFER' || method === 'QRIS'
 
   const submit = async () => {
     const invalid = Object.values(input).some((v) => v.trim() !== '' && parseQtyInput(v) === null)
     if (invalid || lines.length === 0) throw new Error('Isi jumlah yang diretur dengan angka yang benar.')
     if (!reason.trim()) throw new Error('Alasan wajib diisi.')
-    const current = (await preview.fetch(lines)).refund_rp
+    const current = (await preview.refresh(lines)).refund_rp
     if (current !== refund) throw new Error(`Periksa uang yang diterima (${formatRp(current)}), lalu tekan sekali lagi.`)
-    const free = current === '0'
-    if (!free && electronic && !reference.trim()) throw new Error('Nomor referensi wajib diisi.')
-    const shift = !free && method === 'REGISTER' ? drawer.require() : null
-    const payment = electronic
-      ? { method, amount_rp: current, external_reference: reference.trim() }
-      : { method: 'CASH', amount_rp: current, cash_source: method }
+    const parts = splitRefund(current, { method, reference }, extras)
+    const shift = parts.some((p) => p.method === 'REGISTER') ? drawer.require() : null
+    const payments = parts.map((p) =>
+      needsReference(p.method)
+        ? { method: p.method, amount_rp: p.amount, external_reference: p.reference.trim() }
+        : { method: 'CASH', amount_rp: p.amount, cash_source: p.method },
+    )
     await submitOrDefer({
       userId: user.id,
       kind: 'purchase-return',
       path: `/purchases/${purchaseId}/returns`,
-      body: { reason: reason.trim(), items: lines, expected_refund_rp: current, cashier_session_id: shift, payments: free ? [] : [payment] },
+      body: { reason: reason.trim(), items: lines, expected_refund_rp: current, cashier_session_id: shift, payments },
       label: `Retur ${number}`,
     })
     await client.invalidateQueries()
@@ -114,18 +135,20 @@ function ReturnDialog({ purchaseId, number, items, onClose }: Props) {
       <ErrorNote error={preview.error} />
       <Field label="Uang diterima lewat">
         <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          <option value="EXTERNAL">Tunai di luar laci</option>
-          <option value="REGISTER">Tunai ke laci</option>
-          <option value="TRANSFER">Transfer</option>
-          <option value="QRIS">QRIS</option>
+          {REFUND_VIA.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
       </Field>
-      {method === 'REGISTER' && drawer.field}
-      {electronic && (
+      {needsReference(method) && (
         <Field label="Nomor referensi">
           <TextInput maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
       )}
+      <ExtraRefunds options={REFUND_VIA} rows={extras} onChange={setExtras} />
+      {toDrawer && drawer.field}
       <Field label="Alasan retur">
         <TextInput maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required />
       </Field>
@@ -158,7 +181,7 @@ function CorrectionDialog({ purchaseId, number, items, onClose }: Props) {
     if (invalid || lines.length === 0) throw new Error('Isi harga yang benar dalam rupiah bulat, berbeda dari harga sekarang.')
     if (!reason.trim()) throw new Error('Alasan wajib diisi.')
     const shift = settlement === 'REGISTER' ? drawer.require() : null
-    const current = await preview.fetch(lines)
+    const current = await preview.refresh(lines)
     if (current.delta_rp !== split?.delta_rp || current.inventory_delta_rp !== split?.inventory_delta_rp)
       throw new Error('Perhitungan berubah. Periksa angkanya, lalu tekan sekali lagi.')
     await submitOrDefer({
@@ -269,9 +292,10 @@ export function PurchaseDocuments({ returns, corrections }: { returns: PurchaseR
           </p>
           {r.items.map((it, i) => (
             <p key={i}>
-              {it.product_name} {formatQty(it.quantity)} {it.unit_name}
+              {it.product_name} {formatQty(it.quantity)} {it.unit_name} · {formatRp(it.refund_rp)}
             </p>
           ))}
+          {r.payments.length > 0 && <p>Diterima: {r.payments.map(paidVia).join(', ')}</p>}
           {r.stock_value_rp !== undefined && <p>Nilai stok keluar {formatRp(r.stock_value_rp)}</p>}
         </article>
       ))}

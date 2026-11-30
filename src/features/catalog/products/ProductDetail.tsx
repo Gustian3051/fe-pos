@@ -25,22 +25,26 @@ import { ModeField, ProductFields } from './ProductFields'
 import { UnitEditor } from './UnitEditor'
 
 function History({ productId, unit, onClose }: { productId: string; unit: ProductUnit; onClose: () => void }) {
-  const { timezone } = useSession()
+  const { timezone, can, user } = useSession()
+  // Nama pengguna lain hanya bisa dibaca pemegang izin pengguna.
+  const users = useAll<{ id: string; username: string }>('/users', can('users.write'))
+  const name = (id: string) => (id === user.id ? user.username : (users.data?.find((u) => u.id === id)?.username ?? id.slice(0, 8)))
   const query = useQuery({
     queryKey: ['price-history', unit.id],
-    queryFn: () => api<{ price_version: string; old_price_rp: string | null; new_price_rp: string; changed_at: string; reason: string }[]>('GET', `/products/${productId}/units/${unit.id}/price-history`),
+    queryFn: () => api<{ price_version: string; old_price_rp: string | null; new_price_rp: string; changed_by: string; changed_at: string; reason: string }[]>('GET', `/products/${productId}/units/${unit.id}/price-history`),
   })
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent aria-describedby={undefined} className="sm:max-w-2xl">
         <DialogTitle>Histori harga {unit.unit_name}</DialogTitle>
         <QueryState query={query} empty={query.data?.data.length === 0}>
-          <Table head={['Waktu', 'Dari', 'Menjadi', 'Alasan']}>
+          <Table head={['Waktu', 'Dari', 'Menjadi', 'Oleh', 'Alasan']}>
             {query.data?.data.map((h) => (
               <tr key={h.price_version}>
                 <td>{formatDateTime(h.changed_at, timezone)}</td>
                 <td>{h.old_price_rp ? formatRp(h.old_price_rp) : '—'}</td>
                 <td>{formatRp(h.new_price_rp)}</td>
+                <td>{h.changed_by ? name(h.changed_by) : '—'}</td>
                 <td>{h.reason}</td>
               </tr>
             ))}
@@ -115,6 +119,8 @@ function Detail({ product }: { product: Product }) {
   const brands = useAll<Brand>('/brands')
   const units = useAll<MeasureUnit>('/units')
   const [editing, setEditing] = useState<'info' | 'units' | null>(null)
+  // Versi saat dialog dibuka: perubahan orang lain tidak boleh tertimpa diam-diam.
+  const [version, setVersion] = useState(product.version)
   const [form, setForm] = useState<ProductForm>(() => formFromProduct(product))
   const [pricing, setPricing] = useState<ProductUnit | null>(null)
   const [history, setHistory] = useState<ProductUnit | null>(null)
@@ -124,6 +130,7 @@ function Detail({ product }: { product: Product }) {
   const reload = () => client.invalidateQueries({ queryKey: ['product', product.id] })
   const open = (what: 'info' | 'units') => {
     setForm(formFromProduct(product))
+    setVersion(product.version)
     setEditing(what)
   }
 
@@ -131,13 +138,17 @@ function Detail({ product }: { product: Product }) {
     const minimum = parseQtyInput(form.minimum || '0')
     if (minimum === null) throw new Error('Stok minimum bukan angka yang sah.')
     await api('PATCH', `/products/${product.id}`, {
-      ifMatch: product.version,
-      body: { sku: form.sku, name: form.name, category_id: form.categoryId, brand_id: form.brandId || null, minimum_base_qty: minimum, is_active: form.isActive },
+      ifMatch: version,
+      body: {
+        sku: form.sku, name: form.name, category_id: form.categoryId, minimum_base_qty: minimum, is_active: form.isActive,
+        // Merek yang dikirim harus aktif, jadi hanya dikirim bila memang diganti.
+        ...(form.brandId !== (product.brand_id ?? '') && { brand_id: form.brandId || null }),
+      },
     })
     await reload()
   }
   const saveUnits = async () => {
-    await api('PUT', `/products/${product.id}/unit-configuration`, { ifMatch: product.version, body: toConfigRequest(form, abilities, product) })
+    await api('PUT', `/products/${product.id}/unit-configuration`, { ifMatch: version, body: toConfigRequest(form, abilities, product) })
     await reload()
   }
 
@@ -217,7 +228,7 @@ function Detail({ product }: { product: Product }) {
       </div>
       {editing === 'info' && (
         <FormDialog wide success="Data produk tersimpan." title="Ubah data produk" onClose={() => setEditing(null)} onSubmit={saveInfo}>
-          <ProductFields form={form} onChange={setForm} categories={categories.data ?? []} brands={brands.data ?? []} />
+          <ProductFields form={form} onChange={setForm} categories={categories.data ?? []} brands={brands.data ?? []} lockClass={can('compliance.write') ? undefined : product.regulatory_class} />
         </FormDialog>
       )}
       {editing === 'units' && (

@@ -12,7 +12,7 @@ export function Providers({ children }: { children: ReactNode }) {
           queries: {
             staleTime: 10_000,
             // 4xx adalah jawaban pasti; mengulangnya tidak berguna.
-            retry: (count, error) => !(error instanceof ApiError) && count < 2,
+            retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
             refetchOnWindowFocus: false,
           },
         },

@@ -58,13 +58,13 @@ export function Suppliers() {
       {draft && (
         <FormDialog title={draft.row ? 'Ubah supplier' : 'Tambah supplier'} onClose={() => setDraft(null)} onSubmit={save} success="Supplier tersimpan.">
           <Field label="Nama">
-            <TextInput value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required autoFocus />
+            <TextInput maxLength={120} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required autoFocus />
           </Field>
           <Field label="Telepon">
-            <TextInput value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+            <TextInput maxLength={40} value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
           </Field>
           <Field label="Alamat">
-            <TextInput value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
+            <TextInput maxLength={300} value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
           </Field>
           <Check label="Aktif" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} />
         </FormDialog>

@@ -10,7 +10,7 @@ import { useSession } from '@/features/auth/session'
 import type { Balance, Shift } from '@/lib/api/types'
 import { formatDateTime } from '@/lib/date'
 import { formatQty, formatRp } from '@/lib/money'
-import { RangeFields, useRange, useReport, type ProfitReport, type SalesReport } from './Reports'
+import { NeedsRange, RangeFields, useRange, useReport, type ProfitReport, type SalesReport } from './Reports'
 
 type ShiftRow = Pick<Shift, 'id' | 'status' | 'opened_at' | 'variance_rp'> & { cashier_name: string; register_code: string }
 
@@ -27,7 +27,7 @@ export function Dashboard() {
       <Toolbar>
         <RangeFields range={range} />
       </Toolbar>
-      <QueryState query={sales}>
+      {!range.ready ? <NeedsRange /> : <QueryState query={sales}>
         {sales.data && (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard icon={Banknote} label="Omzet" value={formatRp(sales.data.total_rp)} />
@@ -40,7 +40,7 @@ export function Dashboard() {
             )}
           </div>
         )}
-      </QueryState>
+      </QueryState>}
       {can('reports.stock') && (
         <Card title="Stok menipis">
           <QueryState query={low} empty={low.data?.length === 0} emptyText="Tidak ada stok yang menipis.">
@@ -56,6 +56,11 @@ export function Dashboard() {
                 </li>
               ))}
             </ul>
+            {low.data?.length === 10 && (
+              <p className="pt-2 text-sm text-muted-foreground">
+                Hanya 10 pertama. <Link className="font-semibold text-primary underline" href="/persediaan">Buka Persediaan</Link> dan centang “Hanya stok menipis” untuk semuanya.
+              </p>
+            )}
           </QueryState>
         </Card>
       )}

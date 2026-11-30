@@ -6,7 +6,7 @@ import { SessionProvider } from '@/features/auth/session'
 
 export function renderWithSession(ui: ReactElement, permissions: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = { user: { id: 'u1', username: 'uji', display_name: 'Uji' }, permissions, csrf_token: 't', timezone: 'Asia/Jakarta' }
+  const session = { user: { id: 'u1', username: 'uji', display_name: 'Uji' }, permissions, csrf_token: 't', timezone: 'Asia/Jakarta', business: { code: 'ABC234', name: 'Toko Uji' }, outlet: { id: 'o1', name: 'Cabang Pasar' } }
   return render(
     <QueryClientProvider client={client}>
       <SessionProvider session={session} logout={async () => {}}>

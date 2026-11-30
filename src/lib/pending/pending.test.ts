@@ -72,11 +72,13 @@ describe('operasi tertunda', () => {
   })
 
   it('memisahkan per pengguna', async () => {
-    const { submit, listPending, listOthers, discard } = await load()
+    const { submit, listPending, listOthers, discard, setPendingBusiness } = await load()
+    setPendingBusiness('ABC234')
     server('lost')
     await submit(input).catch(() => {})
     expect(listPending('u2')).toHaveLength(0)
-    expect(listOthers('u2').map((o) => o.label)).toEqual(['Penjualan Rp207.000'])
+    expect(listOthers('u2', 'ABC234').map((o) => o.label)).toEqual(['Penjualan Rp207.000'])
+    expect(listOthers('u2', 'XYZ789')).toEqual([])
     discard(listPending('u1')[0].id)
     expect(listPending('u1')).toHaveLength(0)
   })

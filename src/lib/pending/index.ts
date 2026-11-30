@@ -7,6 +7,8 @@ export type PendingKind = 'sale' | 'purchase' | 'opening' | 'adjustment' | 'unpa
 export type PendingOp = {
   id: string
   userId: string
+  /** Kode toko pembuatnya; diisi submit. */
+  business?: string
   kind: PendingKind
   path: string
   key: string
@@ -16,6 +18,12 @@ export type PendingOp = {
 }
 
 const STORAGE_KEY = 'pos.pending.v1'
+let currentBusiness = ''
+
+/** Dipanggil saat sesi tampil, agar catatan baru ditandai usahanya. */
+export function setPendingBusiness(code: string) {
+  currentBusiness = code
+}
 const listeners = new Set<() => void>()
 
 function read(): PendingOp[] {
@@ -46,7 +54,8 @@ export function subscribePending(listener: () => void) {
 }
 
 export const listPending = (userId: string) => read().filter((op) => op.userId === userId)
-export const listOthers = (userId: string) => read().filter((op) => op.userId !== userId)
+/** Pengguna lain pada usaha yang sama; usaha lain di perangkat ini tidak ditampilkan. */
+export const listOthers = (userId: string, business: string) => read().filter((op) => op.userId !== userId && op.business === business)
 
 export function discard(id: string) {
   write(read().filter((op) => op.id !== id))
@@ -77,7 +86,7 @@ export const resend = <T>(op: PendingOp) => send<T>(op, isDefiniteRejection)
 
 export async function submit<T>(input: Omit<PendingOp, 'id' | 'key' | 'createdAt'>): Promise<T> {
   const key = randomKey()
-  const op: PendingOp = { ...input, id: key, key, createdAt: new Date().toISOString() }
+  const op: PendingOp = { ...input, business: currentBusiness, id: key, key, createdAt: new Date().toISOString() }
   try {
     write([...read(), op])
   } catch {

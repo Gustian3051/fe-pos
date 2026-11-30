@@ -5,10 +5,21 @@ import type { Brand, Category } from '@/lib/api/types'
 import { CLASS_LABELS } from '../masters/panels'
 import type { ProductForm } from './model'
 
-type Props = { form: ProductForm; onChange: (form: ProductForm) => void; categories: Category[]; brands: Brand[] }
+type Props = {
+  form: ProductForm
+  onChange: (form: ProductForm) => void
+  categories: Category[]
+  brands: Brand[]
+  /** Bila diisi, hanya kategori kelas ini yang boleh dipilih (tanpa izin kepatuhan). */
+  lockClass?: string
+}
 
-export function ProductFields({ form, onChange, categories, brands }: Props) {
+export function ProductFields({ form, onChange, categories, brands, lockClass }: Props) {
   const set = (patch: Partial<ProductForm>) => onChange({ ...form, ...patch })
+  const classOf = (id: string) => categories.find((c) => c.id === id)?.regulatory_class
+  // Kode kemasan milik kelas lama tidak boleh ikut terkirim.
+  const setCategory = (categoryId: string) =>
+    set({ categoryId, ...(classOf(categoryId) !== classOf(form.categoryId) && { rows: form.rows.map((r) => ({ ...r, code: '' })) }) })
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="SKU">
@@ -18,10 +29,10 @@ export function ProductFields({ form, onChange, categories, brands }: Props) {
         <TextInput value={form.name} onChange={(e) => set({ name: e.target.value })} required />
       </Field>
       <Field label="Kategori">
-        <Select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })} required>
+        <Select value={form.categoryId} onChange={(e) => setCategory(e.target.value)} required>
           <option value="">Pilih…</option>
           {categories.filter((c) => c.is_active || c.id === form.categoryId).map((c) => (
-            <option key={c.id} value={c.id}>
+            <option key={c.id} value={c.id} disabled={lockClass !== undefined && c.regulatory_class !== lockClass}>
               {c.name}
               {c.regulatory_class !== 'GENERAL' ? ` — ${CLASS_LABELS[c.regulatory_class]}` : ''}
             </option>

@@ -14,6 +14,13 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Terjadi kesalahan.'
 }
 
+/** Mengganti nama field API pada rincian galat dengan nama yang dikenal pengguna. */
+export function relabel(error: unknown, name: (field: string) => string | undefined) {
+  if (!(error instanceof ApiError)) return error
+  const details = error.details.map((d) => ({ ...d, field: (d.field && name(d.field)) || d.field }))
+  return new ApiError(error.status, error.code, error.message, details, error.requestId)
+}
+
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null
   return (

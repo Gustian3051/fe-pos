@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { ScanLine, ShoppingCart, Store } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LoadMore } from '@/components/form/fields'
@@ -81,14 +81,17 @@ function Chips({ value, onChange }: { value: string; onChange: (id: string) => v
 function Grid({ search, category, onChoose }: { search: string; category: string; onChoose: (product: Product, balance?: Balance) => void }) {
   const params = `${search ? `&search=${encodeURIComponent(search)}` : ''}${category ? `&category_id=${category}` : ''}`
   const query = usePaged<Product>(`/products?sellable=true&limit=24${params}`)
-  const ids = query.items.map((p) => p.id)
-  // Satu permintaan stok untuk semua kartu yang tampil (maks 100 id).
-  const stock = useQuery({
-    queryKey: ['stock', ids.slice(-100)],
-    queryFn: async () => (await api<Balance[]>('GET', `/inventory?limit=100&${ids.slice(-100).map((id) => `product_id=${id}`).join('&')}`)).data,
-    enabled: ids.length > 0,
+  // Stok diminta per halaman produk, jadi kartu lama tidak kehilangan stoknya.
+  const stock = useQueries({
+    queries: (query.data?.pages ?? []).filter((page) => page.data.length > 0).map((page) => {
+      const ids = page.data.map((p) => p.id)
+      return {
+        queryKey: ['stock', ids],
+        queryFn: async () => (await api<Balance[]>('GET', `/inventory?limit=100&${ids.map((id) => `product_id=${id}`).join('&')}`)).data,
+      }
+    }),
   })
-  const balances = new Map(stock.data?.map((b) => [b.product_id, b]))
+  const balances = new Map(stock.flatMap((q) => q.data ?? []).map((b) => [b.product_id, b]))
 
   return (
     <QueryState query={query} empty={query.items.length === 0} emptyText="Tidak ada produk yang bisa dijual.">
@@ -290,6 +293,7 @@ function Selling({ shiftId }: { shiftId: string }) {
           sessionId={shiftId}
           lines={paying}
           stillCurrent={stillCurrent}
+          onPrices={cart.reprice}
           onClose={() => setPaying(null)}
           onSold={finish}
           onDeferred={() => {
