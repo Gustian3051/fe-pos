@@ -38,7 +38,7 @@ function NewProduct() {
       const { data } = await api<Product>('POST', '/products', { body: toProductRequest(form, abilities) })
       await client.invalidateQueries()
       toast('Produk tersimpan.')
-      router.push(`/produk/${data.id}`)
+      router.push(`/produk/${data.id}${form.mode === 'RECIPE' ? '?resep=1' : ''}`)
     })
   }
 

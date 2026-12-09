@@ -1,9 +1,9 @@
 'use client'
 
-import { ArrowLeft, Boxes, History as HistoryIcon, Layers, Pencil, Tag } from 'lucide-react'
+import { ArrowLeft, BookOpen, Boxes, History as HistoryIcon, Layers, Pencil, Tag } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { FormDialog, Table, TextInput, useAction } from '@/components/form/fields'
 import { PageTitle } from '@/components/layout/AppShell'
 import { ErrorNote, QueryState } from '@/components/state/states'
@@ -20,6 +20,7 @@ import { useAll } from '@/lib/api/useAll'
 import { formatDateTime } from '@/lib/date'
 import { formatQty, formatRp, parseQtyInput } from '@/lib/money'
 import { describeChain, formFromProduct, toConfigRequest, type ProductForm } from './model'
+import { RecipeEditor } from './RecipeEditor'
 import { PriceDialog } from './PriceDialog'
 import { ModeField, ProductFields } from './ProductFields'
 import { UnitEditor } from './UnitEditor'
@@ -124,6 +125,13 @@ function Detail({ product }: { product: Product }) {
   const [form, setForm] = useState<ProductForm>(() => formFromProduct(product))
   const [pricing, setPricing] = useState<ProductUnit | null>(null)
   const [history, setHistory] = useState<ProductUnit | null>(null)
+  const [editingRecipe, setEditingRecipe] = useState(false)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('resep') === '1') {
+      setEditingRecipe(true)
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
 
   const restrictedClass = categories.data?.find((c) => c.id === form.categoryId)?.regulatory_class ?? product.regulatory_class
   const abilities = { pricing: can('pricing.write'), compliance: can('compliance.write'), restricted: restrictedClass !== 'GENERAL' }
@@ -185,6 +193,12 @@ function Detail({ product }: { product: Product }) {
                   <Layers aria-hidden />
                   Ubah satuan
                 </Button>
+                {product.inventory_mode === 'RECIPE' && (
+                  <Button variant="outline" className="h-11" onClick={() => setEditingRecipe(true)}>
+                    <BookOpen aria-hidden />
+                    Ubah resep
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -192,7 +206,7 @@ function Detail({ product }: { product: Product }) {
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Badge>SKU {product.sku}</Badge>
-        <Badge tone="info">{product.inventory_mode === 'PACKAGED' ? 'Kemasan fisik' : 'Curah'}</Badge>
+        <Badge tone="info">{product.inventory_mode === 'PACKAGED' ? 'Kemasan fisik' : product.inventory_mode === 'RECIPE' ? 'Racikan' : 'Curah'}</Badge>
         <Badge>stok minimum {formatQty(product.minimum_base_qty)}</Badge>
         <ActiveBadge active={product.is_active} />
       </div>
@@ -244,6 +258,7 @@ function Detail({ product }: { product: Product }) {
       )}
       {pricing && <PriceDialog productId={product.id} unit={pricing} onClose={() => setPricing(null)} />}
       {history && <History productId={product.id} unit={history} onClose={() => setHistory(null)} />}
+      {editingRecipe && <RecipeEditor productId={product.id} onClose={() => setEditingRecipe(false)} />}
     </>
   )
 }

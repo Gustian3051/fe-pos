@@ -4,7 +4,7 @@ import Decimal from 'decimal.js'
 import type { Product } from '@/lib/api/types'
 import { parseMoneyInput, parseQtyInput } from '@/lib/money'
 
-export type Mode = 'POOL' | 'PACKAGED'
+export type Mode = 'POOL' | 'PACKAGED' | 'RECIPE'
 
 export type UnitRow = {
   unitId: string
@@ -50,7 +50,7 @@ export const emptyForm = (): ProductForm => ({
 })
 
 export function computeFactors(mode: Mode, baseUnitId: string, rows: UnitRow[]): UnitRow[] {
-  if (mode === 'POOL') return rows.map((r) => (r.unitId === baseUnitId ? { ...r, factor: '1' } : r))
+  if (mode === 'POOL' || mode === 'RECIPE') return rows.map((r) => (r.unitId === baseUnitId ? { ...r, factor: '1' } : r))
   const byUnit = new Map(rows.map((r) => [r.unitId, r]))
   const factor = (unitId: string, seen: Set<string>): string => {
     if (unitId === baseUnitId) return '1'
@@ -163,7 +163,7 @@ export function formFromProduct(product: Product): ProductForm {
         unitId: u.unit_id,
         childUnitId: edge ? (unitOf.get(edge.child_product_unit_id) ?? '') : '',
         childCount: edge?.child_count ?? '',
-        factor: product.inventory_mode === 'POOL' ? typed(u.factor) : u.factor,
+        factor: product.inventory_mode === 'POOL' || product.inventory_mode === 'RECIPE' ? typed(u.factor) : u.factor,
         step: typed(u.quantity_step),
         price: u.selling_price_rp ?? '',
         sellable: u.is_sellable,

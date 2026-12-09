@@ -20,3 +20,7 @@ export type Quote = Model<'sales.Quote'>
 export type Shift = Nullable<Model<'cashier.View'>, 'actual_cash_rp' | 'variance_rp' | 'close_note' | 'closed_at'>
 export type Register = Model<'settings.RegisterTerminal'>
 export type Supplier = Model<'purchasing.Supplier'>
+export type RecipeLine = { id: string; product_id: string; ingredient_product_unit_id: string; qty_per_base_unit: string }
+export type ProductionOrderSummary = { id: string; number: string; product_id: string; product_unit_id: string; product_name: string; unit_name: string; quantity: string; cogs_rp: string; notes: string | null; produced_at: string; created_at: string }
+export type ProductionItem = { id: string; ingredient_product_unit_id: string; ingredient_name: string; qty: string; cost_rp: string }
+export type ProductionOrder = ProductionOrderSummary & { items: ProductionItem[] }

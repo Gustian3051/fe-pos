@@ -1,6 +1,6 @@
 'use client'
 
-import { Boxes, ChartColumn, Clock, LayoutDashboard, LogOut, Menu, Package, ReceiptText, Settings, ShoppingCart, Truck, type LucideIcon } from 'lucide-react'
+import { Boxes, ChartColumn, Clock, Factory, LayoutDashboard, LogOut, Menu, Package, ReceiptText, Settings, ShoppingCart, Truck, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
@@ -22,6 +22,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/produk': Package,
   '/persediaan': Boxes,
   '/pembelian': Truck,
+  '/produksi': Factory,
   '/shift': Clock,
   '/laporan': ChartColumn,
   '/pengaturan': Settings,

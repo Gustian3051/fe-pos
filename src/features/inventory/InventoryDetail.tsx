@@ -22,6 +22,7 @@ const KIND: Record<string, string> = {
   OPENING: 'Stok awal', PURCHASE: 'Pembelian', SALE: 'Penjualan', ADJUSTMENT_IN: 'Koreksi masuk', ADJUSTMENT_OUT: 'Koreksi keluar',
   UNPACK_OUT: 'Dibuka', UNPACK_IN: 'Hasil buka',
   SALE_RETURN: 'Retur penjualan', PURCHASE_RETURN: 'Retur ke supplier', PURCHASE_CORRECTION: 'Koreksi harga beli',
+  PRODUCTION: 'Produksi',
 }
 
 type Movement = {
@@ -37,6 +38,8 @@ function Source({ movement }: { movement: Movement }) {
     return <Link className="text-primary underline" href={`/penjualan/${movement.source_id}`}>lihat</Link>
   if (movement.source_type === 'PURCHASE' && can('purchasing.read'))
     return <Link className="text-primary underline" href={`/pembelian/${movement.source_id}`}>lihat</Link>
+  if (movement.source_type === 'PRODUCTION' && can('production.read'))
+    return <Link className="text-primary underline" href={`/produksi/${movement.source_id}`}>lihat</Link>
   return null
 }
 

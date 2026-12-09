@@ -8,6 +8,7 @@ export const NAV: { href: string; label: string; anyOf: string[] }[] = [
   { href: '/produk', label: 'Produk', anyOf: ['catalog.read'] },
   { href: '/persediaan', label: 'Persediaan', anyOf: ['inventory.read'] },
   { href: '/pembelian', label: 'Pembelian', anyOf: ['purchasing.read', 'suppliers.read'] },
+  { href: '/produksi', label: 'Produksi', anyOf: ['production.read', 'production.post'] },
   { href: '/shift', label: 'Shift', anyOf: ['cashier.open', 'cashier.emergency_close', 'cash.record'] },
   { href: '/laporan', label: 'Laporan', anyOf: ['reports.sales', 'reports.cost', 'reports.stock'] },
   { href: '/pengaturan', label: 'Pengaturan', anyOf: ['settings.read', 'users.write', 'compliance.write', 'registers.write', 'audit.read'] },

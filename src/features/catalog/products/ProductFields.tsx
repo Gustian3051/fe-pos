@@ -57,15 +57,19 @@ export function ProductFields({ form, onChange, categories, brands, lockClass }:
   )
 }
 
+const MODE_HINTS: Record<string, string> = {
+  PACKAGED: 'Kemasan fisik: dus harus dibuka sebelum dijual per sachet.',
+  POOL: 'Curah: satu saldo, satuan lain hanya takaran.',
+  RECIPE: 'Racikan: stok bahan dikurangi otomatis saat terjual; atur bahan di detail produk.',
+}
+
 export function ModeField({ form, onChange, disabled }: { form: ProductForm; onChange: (form: ProductForm) => void; disabled?: boolean }) {
   return (
-    <Field
-      label="Cara menyimpan stok"
-      hint={form.mode === 'PACKAGED' ? 'Kemasan fisik: dus harus dibuka sebelum dijual per sachet.' : 'Curah: satu saldo, satuan lain hanya takaran.'}
-    >
+    <Field label="Cara menyimpan stok" hint={MODE_HINTS[form.mode] ?? ''}>
       <Select value={form.mode} disabled={disabled} onChange={(e) => onChange({ ...form, mode: e.target.value as ProductForm['mode'] })}>
         <option value="PACKAGED">Kemasan fisik</option>
         <option value="POOL">Curah (timbang atau takar)</option>
+        <option value="RECIPE">Racikan (dari bahan baku)</option>
       </Select>
     </Field>
   )

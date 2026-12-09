@@ -372,7 +372,7 @@ export function Settings() {
   const { can } = useSession()
   const tabs = [
     { id: 'store', label: 'Toko', show: can('settings.read'), content: <StoreTab /> },
-    { id: 'compliance', label: 'Produk terbatas', show: can('compliance.write'), content: <ComplianceTab /> },
+    { id: 'compliance', label: 'Produk terbatas', show: false, content: <ComplianceTab /> },
     { id: 'users', label: 'Pengguna', show: can('users.write'), content: <UsersTab /> },
     { id: 'registers', label: 'Terminal', show: can('registers.write'), content: <RegistersTab /> },
     { id: 'audit', label: 'Audit', show: can('audit.read'), content: <AuditTab /> },
